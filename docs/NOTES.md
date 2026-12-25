@@ -187,6 +187,7 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **内容**：① 桌面档 ≥3200 px（含原生 4K）时在桌面显示区域显示薄荷色半透明 HiDPI 提示卡：「选 1920×1280（默认），界面放大 2×，画面依然清晰。4K 下更大字号可选 1500×1000 或 1350×900。」非高分档隐藏；② 启动页留白、标题层级优化，状态标签「本机环境已就绪」加半透明底；③ 宽屏标题栏导航保持一行，窄屏/大字体（screenWidthDp < 420×fontScale）导航自动另起一行；④ 文案把「已用」明确为「应用已用」。
 - **构建**：`VERSION=0.4.3`、versionCode 403；NOTICE/README/AGENTS 同步。连续两次构建 SHA-256 `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`（35,143,567 字节）；73 项 JVM、APK 结构/通知/JNI/原生库来源检查通过。
 - **Y900 13 实机验收**：覆盖安装 v0.4.3/403 成功；启动页 3840×2560 布局完整，桌面显示区显示「原生像素 3840 × 2560 px，更改后重启 macOS 生效。」与 HiDPI 提示卡三行文字完整、不溢出、风格统一；截图 `research/v043_launcher.png`（缩略 `v043_launcher_small.png`）、UI 树另存 `uiautomator` 输出。底部旧版提示「系统内仅支持本地账户…」已过时，列入下一轮文案修正（UI-003）。GPT 已完成本地提交并尝试通过 DeepSeek Harness 桌面应用通知本会话。
+- **发布与设备状态**：已发布 tag `v0.4.3` → `a73bfb0`（GitHub prerelease id `497555569`，APK digest 与本地一致）。最终版已覆盖安装到 Y900；启动 macOS 并本地登录成功，1920×1280 HiDPI 保持，App Store 自动恢复并加载探索页（截图 `research/v043_desktop.png`），留给用户晚些输入真实 Apple ID。设备已设 10 分钟息屏，解锁码由用户会话内提供，不写入仓库。
 
 ## ChatGPT Mac 版
 
