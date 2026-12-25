@@ -23,6 +23,9 @@
   或回答大总管不懂的问题；简单实现、收尾、测试适配、文档、构建发布由大总管直接完成。
   给 GPT 派活时明确要求：**不要防御性编程，不要堆过量测试，只在必要的地方做必要测试**；
   能由大总管自行构建/测试验证的，不再等 GPT 逐项完成。
+  **UI 由 GPT 负责（用户新指示）**：SlatePort 的界面设计、视觉与交互统一交给 GPT 完成，
+  大总管不自作主张定 UI 样式；大总管只提供功能规格、现有配色/布局约束、设备截图与验收结果，
+  并向 GPT 明确「做好看点、与启动页风格统一」。后续任何新页面或改版先派 GPT。
   通过电脑操作驱动该应用；它在 CUA 应用列表中的 identity 显示为 `OpenAI.Codex_2p2nqsd0c76g0!App`
   （displayName「ChatGPT」）。**优先复用已有项目上下文的对话**：标题以
   「我如果要给联想y900 13寸 16+512g系统刷双系统…」开头的那一条；它知道 0.1.0 → 0.2.0 与
@@ -54,12 +57,12 @@ SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于
   网络诊断、默认简体中文种子等），构建时复制进生成的包。
 - `tests/PlanTest.java`：纯 JVM 测试（空间/自动下载/分辨率/版本/目录解析/XML 防护/笔键/
   语言种子）；`tools/test.py` 另外检查已构建 APK 的结构、运行时库哈希、许可证与 JNI 桥。
-- 版本：`0.3.0`（versionCode 300）。公开 Release v0.3.0 的 APK SHA-256 为
-  `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782`；上一版 v0.2.0 为
-  `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3`。
-  0.3.0 新增 macOS 桌面分辨率 10 档手动选择（含 Y900 13 原生 3840×2560）及运行中换档重启提示，
-  详见 `docs/releases/v0.3.0.md`；已在 Y900 13 实测原生 3840×2560 启动到 macOS 登录界面，并在运行中
-  验证换档重启提示（1920×1280@160 / 3840×2560@400）；其余档位实际重启、触控坐标、性能与长期稳定性待验证。
+- 版本：`0.4.0`（versionCode 400）。公开 Release v0.4.0 的 APK SHA-256 为
+  `e32e72c80521c60359e2dc81513927ca4a829ef01e740c0260679ea5c154d381`；上一版 v0.3.0 为
+  `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782`。
+  0.4.0 新增：GPT 重做的深色控制台/性能面板；macOS 返回键回启动页与键盘条「控制台」入口；重启/关闭 macOS；
+  预算 16–1024 GiB（步进 4）；每次启动自动检查 GitHub Releases、DownloadManager 下载 + SHA-256 校验 + 系统安装器；
+  性能面板（动态共享内存读数、刷新率/GPU 驱动/性能浮层/`--p-cores`/`--home-cores`）。详见 `docs/releases/v0.4.0.md`。
 
 ## 常用命令
 
@@ -69,7 +72,7 @@ python tools/build.py                       # 约 23 秒；产物 dist\SlatePort
 python tools/test.py                        # JVM 测试 + 对现有 dist APK 的结构检查
 python tools/test.py E:\ai\21\research\catalog.xml   # 额外用本地 Apple 目录样本验证解析
 python tools/overlay_audit.py <iDroid源码zip或根目录>  # 只读审计锚点与 JNI 桥兼容性（不替代构建时强校验）
-$env:SLATEPORT_BETA_DIR='E:\ai\21\research'; python tools/build.py   # 可选：本地 iDroid beta(efeddd5) 实验构建，仍为 0.3.0/300
+$env:SLATEPORT_BETA_DIR='E:\ai\21\research'; python tools/build.py   # 可选：本地 iDroid beta(efeddd5) 实验构建，版本号跟随 VERSION
 python tools/test.py E:\ai\21\research\catalog.xml                   # 设置了 SLATEPORT_BETA_DIR 时按 beta 引擎/修订校验 APK
 python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip   # beta 变体锚点审计
 git status --short; git log --oneline -5
@@ -101,8 +104,9 @@ x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），
    把构建与测试的真实输出、失败分支、用户最新要求同步给 GPT；GPT 的方案、提醒和反对意见
    也要原文要点记入任务日志并体现在后续计划中。给 GPT 留出充分推理时间，不催它仓促输出。
 9. **不把用户已取消的事项排回计划**：键盘按键/功能键接管、双指滚动、文件传输、
-   App Store/Apple ID 登录（另一位 AI 负责）、ChatGPT 登录验证与代理转接均已明确不做或不在
-   本项目修复范围，详见 `docs/HANDOVER.md` §7.2.2。派单和写路线图前先核对该表；
+   ChatGPT 登录验证与代理转接均已明确不做或不在 GPT 攻坚范围，详见 `docs/HANDOVER.md` §7.2.2。
+   **macOS Apple ID/iCloud/App Store 登录适配已由用户另行交给大总管**（GPT 因安全审查不做，不属取消项）；
+   当前 iauth 仅适用 iOS 来宾，macOS 原生移植尚未完成。派单和写路线图前先核对 §7.2.2；
    升级上游时如相关旧补丁已失效，直接移除并沿用上游原生行为，不重写、不新增键盘修复。
 
 ## 上游与参考树
@@ -118,8 +122,7 @@ x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），
   v0.3.0 新增 3 条 `Device.java`/`MacDesktop.java` 锚点后，固定源码上 `overlay_audit.py` 报告 21/21 唯一匹配。
 - **TASK-001 本地 beta 构建基线已并入主线（2026-12-25，opt-in，不改变默认发布）**：
   设置 `SLATEPORT_BETA_DIR` 为含 `beta-source.zip` + `beta.apk`（哈希、修订见 `tools/build.py`）的目录后，
-  `tools/build.py` 以 iDroid beta `0.12.0-281-gefeddd59`（`efeddd5…`）构建同版本号 0.3.0/300 的实验 APK；
-  未设置时仍用 v0.12.0 并产出与 v0.3.0 发布资产完全相同的字节（`97354b94…3782`）。beta 变体 overlay
-  17/17 锚点唯一匹配（`--variant beta`），连续两次构建 SHA-256 均为
-  `52eab3bd45921e88f5cb5e71b717d41bbb1ed617014b6e7ececa37d0a3f60e32`，68 项 JVM 测试与 beta 引擎 APK
-  结构检查通过；**尚未在 Y900 实机验证 beta 引擎，也未作为公开版本发布**。
+  `tools/build.py` 以 iDroid beta `0.12.0-281-gefeddd59`（`efeddd5…`）构建实验 APK；未设置时仍用 v0.12.0。
+  TASK-001 当时在 0.3.0/300 下验证 beta 构建两次 SHA-256 均为 `52eab3bd…0e32`、68 项单测与 APK 结构检查通过；
+  v0.4.0 增加了控制台/更新器与 UI 后该旧哈希自然不再适用，beta 路径的可构建性未重新验证（新增 `--p-cores`/帮助文案等
+  beta 替换锚点需重跑）。**尚未在 Y900 实机验证 beta 引擎，也未作为公开版本发布。**

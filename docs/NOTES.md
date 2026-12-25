@@ -125,6 +125,34 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   `v030_restart_prompt.png`、`v030_native_restored.png`。测试完成后 macOS 会话仍在后台运行，启动页保留
   原生 4K 选择；未卸载、未清除应用数据。
 
+## 0.4.0 文件内控制台、自动更新与资源设置
+
+- **返回与控制台**：`build.py` 给上游 `MainActivity.backWithoutGesture()` 打补丁，macOS 下按返回键/返回手势改为
+  `SlateActivity`（CLEAR_TOP|SINGLE_TOP），macOS 会话留在后台；`MacControls` 键盘条在「剪贴板」后追加「控制台」chip，
+  调用 `SlateConsole.show(Activity)`；`SlateActivity` 顶栏也新增「控制台」。控制台提供返回启动页、应用设置、
+  性能与资源、重启 macOS（确认）、关闭 macOS（确认后 `Kernel.shutdownAll()`、关闭任务并结束进程，实测
+  `libikernel.so` 进程归零）、检查更新。视觉界面由 GPT 按 UI-001 重新设计。
+- **性能与资源**：读取 `ActivityManager.MemoryInfo` 显示总内存/可用/阈值，并说明默认动态共享 Android 全部可用内存、
+  不设固定上限（Android LMK 回收）；显示并切换 `Gpu.RefreshMode`（自动/60/30；自动不加刷新率上限）、
+  `Gpu.DriverMode`（AUTO/TURNIP/PANVK/SYSTEM）、`PerformanceOverlay.enabled/setEnabled`；
+  在应用私有 `ikernel.args` 中增删 `--p-cores` + `WindowServer,WindowManager,Finder` 或 `--home-cores`。
+  刷新率/驱动/CPU 参数重启 macOS 后生效；开关状态写回原偏好/参数文件，可再次点击关闭。
+- **空间预算**：`Plan.MIN=16, MAX=1024, STEP=4`；`SpaceGuard.budget` 将旧值钳制并量化到 4 GiB；SeekBar 按 STEP 计算。
+- **自动更新**：`SlateUpdater` 在 `SlateActivity.onCreate` 每次进程启动检查一次 GitHub
+  `https://api.github.com/repos/jbp201/SlatePort/releases?per_page=20`（含预发布、排除 draft），取最高且大于当前
+  `versionName` 的版本；资产名需匹配 `SlatePort-*.apk` 且下载地址以项目 Release 下载前缀开头。发现新版弹窗显示更新说明；
+  下载前检查 `canRequestPackageInstalls()`，未授权时暂存 pending 并跳转 `ACTION_MANAGE_UNKNOWN_APP_SOURCES`，返回自动继续；
+  `DownloadManager` 下载到应用外部下载目录，轮询完成后校验 GitHub `digest`（`sha256:`）再调用系统安装器
+  （`ACTION_VIEW` + application/vnd.android.package-archive + GRANT_READ_URI_PERMISSION）。`AndroidManifest.xml`
+  通过 build.py 增加 `REQUEST_INSTALL_PACKAGES`。`SlateConsole` 提供手动检查，结果/失败以 Toast 显示并写入
+  `SlatePortUpdate` 日志。
+- **验证（最终 0.4.0/400，含 GPT 重做的 UI）**：73 项 JVM 测试通过；APK 结构/签名/原生库/内嵌 NOTICE 0.4.0 检查通过；
+  连续两次构建同 SHA-256 `e32e72c80521c60359e2dc81513927ca4a829ef01e740c0260679ea5c154d381`。Y900 13 实机：`adb install -r` 成功覆盖；GPT 版控制台与性能面板截图 `research\v040_gpt_console.png`、`v040_gpt_perf.png`，性能浮层开关原位切换并恢复；老版功能验证覆盖控制台菜单、
+  性能与资源面板全部按钮可见；自动更新检查日志 `already latest 0.4.0`；macOS 运行中硬件返回键回到 `SlateActivity`
+  且 `libikernel.so` 进程仍存活；顶部短条展开键盘条后「控制台」chip 打开控制台；「关闭 macOS」后内核进程数 0，
+  重新打开应用正常；「重启 macOS」后重新进入 MainActivity 且内核进程恢复。更新下载/安装全流程待在发布 0.4.0 后用
+  较低版本测试构建验证。macOS Apple ID/iCloud/App Store 的 iauth 适配尚未实现（见 docs/research 调研）。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。
