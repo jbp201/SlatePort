@@ -225,7 +225,9 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 
 - **v0.4.7 候选撤回**：实机发现 GPT UI-004 深色弹窗底部按钮高度1px不可见，已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`。该版本不对外提供。
 - **修复**：大总管直接在大总管主工作树 `SlateUpdater.offer()` 把底部按钮 LayoutParams 高度由 `MATCH_PARENT` 改为固定 `dp(50)`（actionHeight），保留 GPT 的深色圆角、薄荷绿标题与卡片视觉。另在 `plainNotes()` 过滤含64位十六进制摘要的行及「下载/校验值」小标题，弹窗不再出现跨行乱码似的长哈希，校验仍由安装前 SHA-256 强制完成。包含 v0.4.7 加入的 `onResume()` 旧 pending/中断任务版本比较清理。v0.4.8/408 作为内部真机验收版本（未发布 GitHub Release）；最终对外版本为 v0.4.9/409。
-- **验证**：最终 main 连续两次构建 SHA-256 `2fdbc111f16f1fd91428d6a3fdcac6b125fc9acb0f74d638a7b954629e54698a`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机截图与 OTA 见下。
+- **验证**：最终 main 连续两次构建 SHA-256 `2fdbc111f16f1fd91428d6a3fdcac6b125fc9acb0f74d638a7b954629e54698a`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。
+- **真机验收与 OTA**：把内部候选 v0.4.8/408 直接安装到 Y900（kill 旧进程但保留数据），启动后自动检查 `already latest 0.4.8`。v0.4.9 GitHub prerelease id `497607342` 创建后控制台手动检查：`found v0.4.9 (SlatePort-v0.4.9.apk)`。实机截图 `research/v049_dark_dialog_fixed.png`：深色圆角面板、标题「SlatePort 更新」、「当前版本 0.4.8 → v0.4.9」绿色高亮、说明卡片可滚动、底部两按钮文字与薄荷绿底色清楚可见；uiautomator 实测 `稍后 [1330,1795][1740,1920]`、`下载并安装 [1770,1795][2510,1920]`（高125px=50dp），均可点击。说明较长时内容在滚动区底部自然截断，可上滑阅读，不影响按钮。
+- 点击薄荷绿「下载并安装」：`download started id=134 attempt=1`，正确创建 `SlatePort-v0.4.9.apk`，进度从02:32:51启动到02:33:47完成约56秒，全程无 retry（网络此次正常）；日志 `download verified and installer opened for v0.4.9`，ZUI 安装器 `SlatePort(0.4.9)将替换当前版本，会保存所有以前的用户数据。` 两次确认后，Google Play 保护机制弹出「建议进行应用扫描」，选择「扫描应用」后结果「此应用看起来很安全」，点「安装」→ `InstallSuccessExtra`。`dumpsys package`：versionCode=409、versionName=0.4.9、lastUpdateTime=2026-12-26 02:35:31。点打开后日志 `already latest 0.4.9`，随后启动 macOS、本地 darwin 登录成功，设备最终停留在 v0.4.9 的 Apple 账户登录页（`research/v049_apple_final.png`）。**自动更新：发现→可信下载→SHA-256校验→系统安装器→覆盖升级→新版本启动，完整通过；重试分支在同日 v0.4.5→v0.4.6 过程中已真机触发验证。** 用户真实 Apple ID 仍未登录，留待用户本人输入。
 
 ## ChatGPT Mac 版
 
