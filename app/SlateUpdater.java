@@ -2,18 +2,34 @@
 package io.github.jbp201.slateport;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -26,6 +42,15 @@ import java.security.MessageDigest;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+import static io.github.jbp201.slateport.SlateActivity.BG;
+import static io.github.jbp201.slateport.SlateActivity.CARD;
+import static io.github.jbp201.slateport.SlateActivity.FG;
+import static io.github.jbp201.slateport.SlateActivity.INK;
+import static io.github.jbp201.slateport.SlateActivity.MINT;
+import static io.github.jbp201.slateport.SlateActivity.MUTED;
 
 /** Checks jbp201/SlatePort GitHub releases on every launch, downloads the APK and opens the installer. */
 final class SlateUpdater {
@@ -154,11 +179,109 @@ final class SlateUpdater {
 
     private static void offer(final Activity a, final Release r) {
         String notes = shorten(plainNotes(r.notes), 1800);
-        String message = "当前版本 " + currentVersion(a) + "  →  新版本 " + r.tag + "\n\n"
-            + (notes.isEmpty() ? "（无更新说明）" : notes);
-        new AlertDialog.Builder(a).setTitle("发现新版本 " + r.tag).setMessage(message)
-            .setPositiveButton("下载并安装", (d, w) -> startUpdate(a, r))
-            .setNegativeButton("稍后", null).show();
+        Dialog dialog = new Dialog(a, android.R.style.Theme_Material_Dialog_NoActionBar);
+        dialog.setTitle("发现新版本 " + r.tag);
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(rounded(a, BG, 24));
+        window.setDimAmount(0.56f);
+
+        int width = Math.min(520, a.getResources().getConfiguration().screenWidthDp - 32);
+        int inset = dp(a, width < 400 ? 16 : 24);
+        LinearLayout sheet = new LinearLayout(a);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(inset, inset, inset, inset);
+
+        // Let the title scroll with the notes on short displays. Only the actions stay pinned.
+        ScrollView scroll = new ScrollView(a) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int height = Math.min(dp(a, 420), MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
+        };
+        sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        LinearLayout content = new LinearLayout(a);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content, MATCH_PARENT, WRAP_CONTENT);
+
+        TextView title = new TextView(a);
+        title.setText("SlatePort 更新");
+        title.setTextColor(FG);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextSize(20);
+        content.addView(title);
+
+        String current = currentVersion(a);
+        SpannableStringBuilder versions = new SpannableStringBuilder("当前版本 " + current + "   →   ");
+        int start = versions.length();
+        versions.append(r.tag);
+        versions.setSpan(new ForegroundColorSpan(MINT), start, versions.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        versions.setSpan(new RelativeSizeSpan(1.5f), start, versions.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        versions.setSpan(new StyleSpan(Typeface.BOLD), start, versions.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView comparison = new TextView(a);
+        comparison.setText(versions);
+        comparison.setTextColor(MUTED);
+        comparison.setTextSize(14);
+        comparison.setContentDescription("当前版本 " + current + "，新版本 " + r.tag);
+        comparison.setPadding(0, dp(a, 4), 0, dp(a, 16));
+        content.addView(comparison);
+
+        TextView body = new TextView(a);
+        body.setBackground(rounded(a, CARD, 18));
+        int padding = dp(a, 16);
+        body.setPadding(padding, padding, padding, padding);
+        body.setText(notes.isEmpty() ? "暂无更新说明" : notes);
+        body.setTextColor(notes.isEmpty() ? MUTED : FG);
+        body.setTextSize(15);
+        body.setLineSpacing(dp(a, 5), 1);
+        content.addView(body, MATCH_PARENT, WRAP_CONTENT);
+
+        LinearLayout actions = new LinearLayout(a);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(a, 18), 0, 0);
+        Button later = updateButton(a, "稍后", CARD, MUTED);
+        later.setOnClickListener(v -> dialog.dismiss());
+        Button install = updateButton(a, "下载并安装", MINT, INK);
+        install.setOnClickListener(v -> {
+            dialog.dismiss();
+            startUpdate(a, r);
+        });
+        actions.addView(later, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
+        actions.addView(new View(a), dp(a, 12), 1);
+        actions.addView(install, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1.8f));
+        sheet.addView(actions, MATCH_PARENT, WRAP_CONTENT);
+        dialog.setContentView(sheet);
+        window.setLayout(dp(a, width), WRAP_CONTENT);
+        dialog.show();
+    }
+
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable rounded(Context context, int color, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(context, radius));
+        return background;
+    }
+
+    private static Button updateButton(Context context, String text, int background, int foreground) {
+        Button button = new Button(context);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setSingleLine(false);
+        button.setTextColor(foreground);
+        button.setTextSize(16);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(context, 50));
+        button.setPadding(dp(context, 8), dp(context, 10), dp(context, 8), dp(context, 10));
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+        int ripple = background == MINT ? 0x33000000 : 0x338ae1c4;
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple),
+                rounded(context, background, 15), null));
+        return button;
     }
 
     private static void startUpdate(Activity a, Release r) {
