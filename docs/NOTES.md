@@ -209,6 +209,12 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **界面**：`Dialog(Theme_Material_Dialog_NoActionBar)` 深色圆角背景 `BG` 半径24dp；标题「SlatePort 更新」；版本对比「当前版本 X → vX」中新版本薄荷绿加粗放大1.5×；正文纯文本更新说明置于 `CARD` 圆角18dp 卡片，15sp/行距；ScrollView 高度上限420dp，标题/正文可滚动，底部「稍后」「下载并安装」按钮固定；主按钮薄荷绿底 `INK`字、次按钮 `CARD`底 `MUTED`字，带 Ripple；最大宽度520dp，窄屏边距自适应。实际呈现由真机截图验收。
 - **验证**：最终 main 连续两次构建 SHA-256 `4dea45152043ec54b9f9183b0944aec584bf9f1ad0d1a3f8543abfbb9f911110`（35,147,663 字节），73项 JVM 与 APK 结构/通知/JNI/原生库检查通过。自动更新真实升级测试见下条。
 
+## 0.4.7 自动更新旧任务清理（2026-12-26 凌晨）
+
+- **真机发现**：直装 v0.4.5 修复版后，设备上仍残留旧 v0.4.3 的 `pending`（用户允许未知来源前点了 v0.4.4 更新）。新版 `onResume()` 未比较版本，启动时把旧 pending 当成需要续传的任务，DownloadManager 又创建后台下载写 `SlatePort-v0.4.4.apk`；随后手动检查 v0.4.6 启动的 id131、id132 均因旧任务占用显示 `status=2 bytes=0`，被新 watchdog 在30秒后连续重试，直到 `am force-stop com.android.providers.downloads` 清除旧 provider 任务，id133 才正确创建 `SlatePort-v0.4.6.apk`。
+- **修复**：`onResume()` 取当前 `versionName` 数值；`pending` 或持久化的 `currentDownload()` 若其 tag 版本 ≤ 已安装版本，只清除记录而不下载；只有更新版本才在权限允许时启动/续传。`clearDownload()` 只清 SlatePort prefs，不删除外部文件；旧孤儿文件不再被新请求复用（`download()` 会删同名目标）。
+- **验证**：main 连续两次构建 SHA-256 `3ffbdb1cff6f3fedd81d4d5f7d67a89595a5ee7713bc2fdd2e31f02b1404a355`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机结果见发布后记录。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

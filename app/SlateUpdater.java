@@ -477,18 +477,28 @@ final class SlateUpdater {
     }
 
     static void onResume(Activity a) {
-        Release r = pending(a);
-        if (r != null && (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls())) {
-            prefs(a).edit().remove("pending").remove("download_retries").remove("download_id").apply();
-            download(a, r);
-            return;
-        }
         SharedPreferences p = prefs(a);
+        int installed = version(currentVersion(a));
+        Release r = pending(a);
+        if (r != null) {
+            if (version(r.tag) <= installed) {
+                // A manual install or a newer release overtook a permission-gated update.
+                p.edit().remove("pending").apply();
+            } else if (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls()) {
+                p.edit().remove("pending").remove("download_retries").remove("download_id").apply();
+                download(a, r);
+                return;
+            }
+        }
         if (p.getLong("download_id", -1) < 0) {
             Release interrupted = currentDownload(a);
-            if (interrupted != null && (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls())) {
-                download(a, interrupted);
-                return;
+            if (interrupted != null) {
+                if (version(interrupted.tag) <= installed) {
+                    clearDownload(p);
+                } else if (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls()) {
+                    download(a, interrupted);
+                    return;
+                }
             }
         }
         poll(a);
