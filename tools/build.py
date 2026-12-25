@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build SlatePort from pinned Android sources and the matching upstream runtime."""
+"""Build SlatePort. Set SLATEPORT_BETA_DIR to the directory containing the pinned
+beta-source.zip and beta.apk to opt into the local beta build and its tests.
+"""
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
@@ -23,6 +25,11 @@ SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
           "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8")
+# The upstream beta release URL moves. Use only this pair of local files.
+BETA_REVISION = "efeddd5941aee0328b7cb70bcfdb78303b33244f"
+BETA_VERSION = "0.12.0-281-gefeddd59"
+BETA_SOURCE_SHA256 = "40617c93bcca2bcb521b8c02d6f5db4406f7dcfef792ae967e2bcd577092b9fe"
+BETA_ENGINE_SHA256 = "02ec2c3ac54be34481f12a042715a4fa48d2558d1c23ae00a2b1948d774195bb"
 # Reproducible archive entries. aapt2 already stamps its own output this way;
 # files added here used to carry the wall clock, changing the APK hash per run.
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
@@ -54,10 +61,41 @@ def fetch(name, spec):
     return target
 
 
+def beta_inputs():
+    directory = os.environ.get("SLATEPORT_BETA_DIR")
+    if directory is None:
+        return None
+    if not directory.strip():
+        raise ValueError("SLATEPORT_BETA_DIR must point to the beta input directory")
+    base = Path(directory).resolve(strict=True)
+    source, engine = base / "beta-source.zip", base / "beta.apk"
+    check(source, BETA_SOURCE_SHA256)
+    check(engine, BETA_ENGINE_SHA256)
+    with ZipFile(engine) as apk:
+        if apk.read("assets/revision.txt").decode("ascii").strip() != BETA_REVISION:
+            raise ValueError("Unexpected upstream beta APK revision")
+    return source, engine
+
+
 def sub(s, old, new):
     if s.count(old) != 1:
         raise ValueError("Unexpected upstream source: " + old[:60])
     return s.replace(old, new)
+
+
+def slate_notice(beta):
+    data = (ROOT / "NOTICE.md").read_bytes()
+    if not beta:
+        return data
+    # Keep the stable notice byte-for-byte. Attribute the beta APK to the
+    # matching commit, including its corresponding-source link.
+    title, body = data.decode("utf-8").split("\n", 1)
+    if not title.startswith("# SlatePort "):
+        raise ValueError("Unexpected NOTICE.md title")
+    body = sub(body, "tiann/iDroid v0.12.0", f"tiann/iDroid {BETA_VERSION}")
+    body = sub(body, "tree/84de598348e94b9dc246fa59b4b42888b4da8d51", f"tree/{BETA_REVISION}")
+    body = sub(body, "archive/refs/tags/v0.12.0.zip", f"archive/{BETA_REVISION}.zip")
+    return f"# SlatePort {VERSION} (local beta)\n{body}".encode("utf-8")
 
 
 def bridge(f, package):
@@ -85,11 +123,12 @@ def bridge(f, package):
     (package / f.name).write_text(java, "utf-8")
 
 
-def overlay(source):
+def overlay(source, *, beta=False):
     app = Path("app")
+    prefix = f"iDroid-{BETA_REVISION}/app/" if beta else "iDroid-0.12.0/app/"
     with ZipFile(source) as z:
         for e in z.infolist():
-            if not e.filename.startswith("iDroid-0.12.0/app/") or e.is_dir():
+            if not e.filename.startswith(prefix) or e.is_dir():
                 continue
             f = Path(e.filename.split("/", 1)[1])
             if ".." in f.parts or f.is_absolute():
@@ -131,8 +170,44 @@ def overlay(source):
                     "        AUTO(0),\n        W3840(3840),\n        W3360(3360),\n        W3200(3200),\n"
                     "        W2880(2880),\n        W2560(2560),\n        W2400(2400),\n        W1920(1920),")
         if f.name == "MacDesktop.java":
-            s = sub(s,
-                    """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
+            if beta:
+                # The beta moved the geometry into a portrait-aware five-argument overload.
+                s = sub(s,
+                        """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi, boolean portrait) {
+        int w = Math.max(displayW, displayH);
+        int h = Math.min(displayW, displayH);
+        if (w < 1280 || h < 720) {
+            w = DEFAULT_WIDTH;
+            h = DEFAULT_HEIGHT;
+        }
+        int cap = maxWidthCap > 0 ? Math.max(1280, Math.min(2560, maxWidthCap)) : 2560;
+        if (w > cap) {
+            h = Math.round(h * ((float) cap / w));
+            w = cap;
+        }
+        w &= ~1;
+        h &= ~1;
+        // Caps below 2560 use recommended desktop DPI (<=160 ppi) so CoreDisplay keeps native 1.0x
+        // scaling instead of picking a half-size 2.0x HiDPI mode on high-DPI tablet/phone panels.
+        int ppi = (maxWidthCap > 0 && w < 2560)
+                ? recommendedDpi(w, h)
+                : (displayDpi >= 120 && displayDpi <= 1000 ? displayDpi : 416);
+        return portrait ? new int[] {h, w, ppi} : new int[] {w, h, ppi};
+    }""",
+                        """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi, boolean portrait) {
+        // SlatePort: width caps up to 3840 px for the Y900 13 native 3840 x 2560 panel.
+        int[] size = Plan.localGeometry(maxWidthCap, displayW, displayH);
+        int w = size[0], h = size[1];
+        // Caps below 2560 use recommended desktop DPI (<=160 ppi) so CoreDisplay keeps native 1.0x
+        // scaling instead of picking a half-size 2.0x HiDPI mode on high-DPI tablet/phone panels.
+        int ppi = (maxWidthCap > 0 && w < 2560)
+                ? recommendedDpi(w, h)
+                : (displayDpi >= 120 && displayDpi <= 1000 ? displayDpi : 416);
+        return portrait ? new int[] {h, w, ppi} : new int[] {w, h, ppi};
+    }""")
+            else:
+                s = sub(s,
+                        """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
         int w = Math.max(displayW, displayH);
         int h = Math.min(displayW, displayH);
         if (w < 1280 || h < 720) {
@@ -153,7 +228,7 @@ def overlay(source):
                 : (displayDpi >= 120 && displayDpi <= 1000 ? displayDpi : 416);
         return new int[] {w, h, ppi};
     }""",
-                    """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
+                        """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
         // SlatePort: width caps up to 3840 px for the Y900 13 native 3840 x 2560 panel.
         int[] size = Plan.localGeometry(maxWidthCap, displayW, displayH);
         int w = size[0], h = size[1];
@@ -237,6 +312,9 @@ def overlay(source):
             new Thread(() -> NetworkLink.refreshHost(app, Device.MAC.home(app)), "refresh-network").start();
         }
         refreshPowerState();""")
+        # The beta registers its own listener and tracks keys per device. Keep its
+        # entire input path intact, including the early return for macOS.
+        if f.name == "MainActivity.java" and not beta:
             s = sub(s, "        if (!watch && !mac) {\n            getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener",
                     "        if (!watch) {\n            getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener")
             s = sub(s, "        if (!watch && !mac) {\n            getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener",
@@ -294,6 +372,16 @@ def overlay(source):
         bridge(java / (name + ".java"), old)
     for f in (ROOT / "app").glob("*.java"):
         shutil.copyfile(f, java / f.name)
+    if beta:
+        # Beta-only branding, including the new media session and our own help text.
+        for filename, before, after in (
+            ("BackgroundService.java", 'new MediaSession(this, "iDroid")', 'new MediaSession(this, "SlatePort")'),
+            ("FirmwareDownload.java", "the archive lacks members iDroid needs", "the archive lacks members SlatePort needs"),
+            ("LogShare.java", "Bytes omitted by iDroid: ", "Bytes omitted by SlatePort: "),
+            ("SlateActivity.java", "iDroid 0.12.0 ", f"iDroid {BETA_VERSION} "),
+        ):
+            target = java / filename
+            target.write_text(sub(target.read_text("utf-8"), before, after), "utf-8")
     for suffix in ("foreground", "monochrome"):
         shutil.copyfile(ROOT / "app" / "mark.xml", app / "res/drawable" / f"ic_launcher_{suffix}.xml")
 
@@ -303,8 +391,16 @@ def run(*args):
 
 
 def build():
-    cache = fetch("source.zip", SOURCE)
-    engine = fetch("engine.apk", ENGINE)
+    beta = beta_inputs()
+    ks = CACHE / "local.p12"
+    if beta is None:
+        source = fetch("source.zip", SOURCE)
+        engine = fetch("engine.apk", ENGINE)
+    else:
+        source, engine = beta
+        print(f"Using pinned iDroid beta {BETA_VERSION} ({BETA_REVISION})", flush=True)
+        if not ks.is_file():
+            raise FileNotFoundError("Beta builds require the existing .cache/local.p12")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
     jar = next(p for p in (sdk / "platforms/android-37.0/android.jar",
                            sdk / "platforms/android-37/android.jar") if p.exists())
@@ -317,7 +413,7 @@ def build():
         shutil.rmtree(WORK)
     WORK.mkdir()
     os.chdir(WORK)
-    overlay(cache)
+    overlay(source, beta=beta is not None)
     for d in ("gen", "classes", "stubs", "dex"):
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
@@ -343,10 +439,9 @@ def build():
                     continue  # the upstream-branded iOS helper is not used for macOS
                 info = src.getinfo(e)
                 add(dst, e, src.read(e), info.compress_type, info.external_attr)
-        add(dst, "assets/SlatePort-NOTICE.md", (ROOT / "NOTICE.md").read_bytes())
+        add(dst, "assets/SlatePort-NOTICE.md", slate_notice(beta is not None))
     run(exe("zipalign"), "-P", "16", "-f", "4", "app.apk", "aligned.apk")
-    ks = CACHE / "local.p12"
-    if not ks.exists():
+    if beta is None and not ks.exists():
         run("keytool", "-genkeypair", "-keystore", ks, "-storepass", "android", "-keypass", "android",
             "-alias", "local", "-keyalg", "RSA", "-keysize", "3072", "-validity", "8000",
             "-dname", "CN=SlatePort local test")

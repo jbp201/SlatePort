@@ -6,7 +6,9 @@ import sys
 import tempfile
 import zipfile
 
-from build import VERSION
+import build
+
+VERSION = build.VERSION
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -18,7 +20,9 @@ with tempfile.TemporaryDirectory() as classes:
                     *sys.argv[1:]], check=True)
 apk = root / "dist" / ("SlatePort-v" + VERSION + ".apk")
 if apk.is_file():
-    with zipfile.ZipFile(apk) as z, zipfile.ZipFile(".cache/engine.apk") as orig:
+    beta = build.beta_inputs()
+    engine = beta[1] if beta else root / ".cache/engine.apk"
+    with zipfile.ZipFile(apk) as z, zipfile.ZipFile(engine) as orig:
         names = z.namelist()
         assert not z.testzip() and len(set(names)) == len(names)
         assert all(not name.endswith((".ipsw", ".img", ".jks", ".p12", ".pem")) for name in names)
@@ -32,4 +36,7 @@ if apk.is_file():
                   b"Lio/github/jbp201/slateport/SetupActivity;", b"MacBookAir10,1"):
             assert x in dex
         assert b"Ldev/idroid/panel/MainActivity;" not in dex
-        print("APK structure, notices, runtime hashes and JNI bridge passed")
+        if beta:
+            assert z.read("assets/revision.txt").decode("ascii").strip() == build.BETA_REVISION
+            assert z.read("assets/SlatePort-NOTICE.md").startswith(b"# SlatePort " + VERSION.encode() + b" (local beta)")
+        print("APK structure, notices, runtime hashes and JNI bridge passed" + (" (beta engine)" if beta else ""))

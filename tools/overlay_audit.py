@@ -6,7 +6,7 @@ This is a read-only upgrade helper: it never modifies sources and never replaces
 authoritative exact-match check performed by tools/build.py during a build.
 
 Usage:
-    python tools/overlay_audit.py [path/to/iDroid.zip | path/to/iDroid-root]
+    python tools/overlay_audit.py [--variant stable|beta] [path/to/iDroid.zip | path/to/iDroid-root]
 """
 from pathlib import Path
 import argparse
@@ -43,29 +43,55 @@ def java_names(test):
     return names
 
 
+def beta_variant(test):
+    """Which build variant an ``if`` condition restricts its body to."""
+    if isinstance(test, ast.Name) and test.id == "beta":
+        return "beta"
+    if (isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
+            and isinstance(test.operand, ast.Name) and test.operand.id == "beta"):
+        return "stable"
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        kinds = [beta_variant(value) for value in test.values]
+        if "stable" in kinds:
+            return "stable"
+        if "beta" in kinds:
+            return "beta"
+    return "both"
+
+
+def collect_anchors(node, names, variant, found):
+    if isinstance(node, ast.If):
+        scoped = frozenset(java_names(node.test)) or names
+        limited = beta_variant(node.test)
+        body_variant = variant if limited == "both" else limited
+        for statement in node.body:
+            collect_anchors(statement, scoped, body_variant, found)
+        else_variant = variant if limited == "both" else ("stable" if limited == "beta" else "beta")
+        for statement in node.orelse:
+            collect_anchors(statement, names, else_variant, found)
+        return
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "sub" and len(node.args) >= 2 and names):
+        old = literal(node.args[1])
+        if isinstance(old, str) and old:
+            for name in sorted(names):
+                found.append((getattr(node, "lineno", 0), name, old, variant))
+        return
+    for child in ast.iter_child_nodes(node):
+        collect_anchors(child, names, variant, found)
+
+
 def anchors_from_build(path=BUILD):
-    """Return (line, upstream file name, old text) for every literal sub() call."""
+    """Return (line, upstream file name, old text, variant) for every literal sub() call."""
     tree = ast.parse(path.read_text("utf-8"), filename=str(path))
     found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
-            continue
-        names = java_names(node.test)
-        if not names:
-            continue
-        for call in ast.walk(node):
-            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-                    and call.func.id == "sub" and len(call.args) >= 2):
-                old = literal(call.args[1])
-                if isinstance(old, str) and old:
-                    for name in sorted(names):
-                        found.append((getattr(call, "lineno", 0), name, old))
+    collect_anchors(tree, frozenset(), "both", found)
     unique, seen = [], set()
-    for line, name, old in sorted(found):
-        key = (name, old)
+    for line, name, old, variant in sorted(found):
+        key = (name, old, variant)
         if key not in seen:
             seen.add(key)
-            unique.append((line, name, old))
+            unique.append((line, name, old, variant))
     return unique
 
 
@@ -100,17 +126,21 @@ def main(argv=None):
     parser.add_argument("source", nargs="?", default=str(ROOT / ".cache" / "source.zip"),
                         help="extracted iDroid root or source zip (default: .cache/source.zip)")
     parser.add_argument("--build", default=str(BUILD), help="path to build.py")
+    parser.add_argument("--variant", choices=("stable", "beta"), default="stable",
+                        help="apply stable-only or beta-only conditional anchors (default: stable)")
     args = parser.parse_args(argv)
 
     source = Source(Path(args.source))
-    anchors = anchors_from_build(Path(args.build))
+    anchors = [item for item in anchors_from_build(Path(args.build))
+               if item[3] in ("both", args.variant)]
     if not anchors:
         print("No literal sub() anchors found in", args.build)
         return 2
     print("Source:", args.source)
     print("Build script:", args.build)
+    print("Variant:", args.variant)
     passed, problems = 0, []
-    for line, name, old in anchors:
+    for line, name, old, variant in anchors:
         text = source.read(PANEL + "/" + name)
         if text is None:
             problems.append((line, name, "missing file", old))
