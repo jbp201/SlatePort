@@ -253,6 +253,19 @@ P0/P1 的本地工作。
 SlatePort 的界面设计、视觉与交互统一由 **GPT** 负责（用户评价大总管初版控制台 UI「太丑」，要求「以后 UI 都由 GPT 来做」）。
 大总管负责提供功能清单/配色与设备适配约束、在 Y900 13 上截图与验收，不自行决定 UI 视觉；后续所有新面板/改版先交给 GPT。
 
+### 7.2.1c 唤醒机制与 `subagent_codex` 插件实测（2026-12-26 00:24）
+
+- 已安装并启用的插件是 `@deepseek-ai/dsh-subagent-codex` **0.4.0-alpha.1**（profile `package.json` 的 dependencies 与 bundles 均包含）；
+  它提供 `subagent_codex` 工具：每次启动**全新、隔离、无人值守**的 Codex 线程，只返回所选最终答案，并在完成时自动通知父会话
+  （即无需 GPT 操作 DSH 窗口来「唤醒」）。
+- 实测该工具当前不可用：捆绑 CLI `@openai/codex` 的 `codex.exe login status` 返回 **Not logged in**；调用 `subagent_codex`
+  在 `initialize` 阶段失败（`product: Codex; stage: initialize; category: unknown`）。桌面 Codex 应用的登录态不与捆绑 CLI 共享，
+  且插件默认 `permissionMode=never`/沙箱配置尚未定制。要启用自动通知通道，需要用户在捆绑 CLI 登录一次（`codex login`）
+  或配置其原生认证与模型；它不能续接现有 GUI 对话上下文，不能恢复/追加输入。
+- 因此当前实际工作通道仍是 **Codex 桌面应用的已有长对话**（电脑操作 CUA）：上下文完整，适合 UI 迭代与项目攻坚；
+  大总管在等待期间/回合间用 CUA 读取进度并验收。无需让 GPT 点击 DSH 窗口来唤醒本会话（脆弱且慢）；插件修好后可作为
+  一次性科研/答疑任务的自动唤醒通道。
+
 ### 7.2.2 用户已明确取消 / 不修 / 不在本项目范围的事项（2026-12-25 核对 GPT 对话原文）
 
 用户 22:53 指示：「键盘按键不需要修复了，看看我之前跟 gpt 的对话，有些东西不需要修复了」。
@@ -300,6 +313,7 @@ SlatePort 的界面设计、视觉与交互统一由 **GPT** 负责（用户评�
 
 | 2026-12-25 23:43–23:55 | v0.4.0 功能开发与 UI 归属调整 | 大总管（UI 交 GPT） | 已完成 v0.4.0 功能基线（提交 `3388862`）：`SlateConsole` 控制台、`SlateUpdater` 每次启动检查 GitHub Releases + DownloadManager 下载 + SHA-256 校验 + 安装器、`MainActivity` 返回键回启动页、`MacControls` 顶栏「控制台」chip、预算 16–1024 GiB/步进 4、性能与资源面板（动态内存信息/刷新率/GPU 驱动/性能浮层/`--p-cores`/`--home-cores`）。实机验证（UI 重做前 0.4.0 构建）：控制台/性能面板显示正常、自动更新日志 `already latest 0.4.0`、返回键回启动页且 macOS 后台存活、顶栏控制台打开、关闭 macOS 后内核进程数 0、重启 macOS 成功。用户指出控制台 UI 太丑：以后 UI 统一由 GPT 负责；已建 `E:\ai\21\SlatePort-ui`（分支 `ui/console-redesign`）派发 UI-001 重做 `SlateConsole`。调研完成：`docs/research/2026-12-25-iauth-and-reims-go.md`（iauth 仅 iOS 来宾插件、需 macOS 原生移植；Reims-Go 的 Metal→Vulkan 与 iDroid 同路线、ARM64 不需二进制翻译，继续原生路线） |
 | 2026-12-25 23:54–00:16 | UI-001：GPT 重做控制台/性能面板并验收发布 v0.4.0 | GPT（设计实现）+ 大总管（验收/整合/发布） | GPT 在 `SlatePort-ui` 重写 `app/SlateConsole.java`（+460/-99）：统一深色圆角面板、海岸插画性能入口、薄荷绿重启/桃色关闭按钮、分组内存/图形/CPU 设置、原位开关、短屏滚动；提交 `3b2831a` 已并入 main。大总管在 Y900 13 实机安装验收：控制台主面板/性能面板显示精致（截图 `research\v040_gpt_console.png`、`v040_gpt_perf.png`），性能浮层开关原位切换并恢复，73 项测试通过；最终两次构建 SHA-256 均为 `e32e72c8…d381`（34,877,327 字节）。提交 `5f4c924`、标签 `v0.4.0` 已推送；Release `497494044`（正式 release/latest）已创建并上传 APK、`iDroid-v0.12.0-source.zip`、`SHA256SUMS-v0.4.0.txt`，资产 digest 与本地一致。自动更新真实下载/安装全流程未实测：当前设备已装最终 0.4.0/400，Android 拒绝从非调试同签名应用降级到较低测试版本（`INSTALL_FAILED_VERSION_DOWNGRADE`），为保留用户数据未卸载；API 自动检查与 "already latest 0.4.0" 日志已验证。GPT 已停止 |
+| 2026-12-26 00:24–00:30 | 用户询问唤醒插件与 GPT 工作状态；要求尽快推进 macOS Apple ID/App Store 登录 | 大总管 | 确认使用的是桌面 Codex GUI 长对话（非 `subagent_codex`）；停止 GPT 的原因是大总管在 UI 验收通过后主动点停止以节省时间，其 `SlateConsole.java` 已提交 `3b2831a` 并包含在 v0.4.0，无未保存成果丢失；旧工作树 `SlatePort-upgrade` 保留的是已整合的 beta 历史改动。实测 `subagent_codex` 插件 0.4.0-alpha.1 因捆绑 CLI Not logged in 在 initialize 失败（详见 §7.2.1c）。已向 GUI GPT 发出只读架构调研问题（macOS 登录守护进程/iauth 可复用部分/无 Xcode 时用 GitHub Actions macOS runner 构建最小 POC 的步骤），等待回答；macOS 原生移植仍未完成 |
 
 ## 8. 发布清单（下次版本照此执行）
 
