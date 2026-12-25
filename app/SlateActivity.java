@@ -127,14 +127,55 @@ public final class SlateActivity extends Activity {
         int width=savedWidth();
         return width==0?"自适应":width==Plan.NATIVE_WIDTH?"原生 4K":width+" px";
     }
+
     private void help() {
-        new AlertDialog.Builder(this).setTitle("关于 SlatePort")
-            .setMessage("基于 iDroid 0.12.0 的独立实验版，在应用目录内运行 macOS 用户空间。无需改动 BL 或系统分区。卸载将删除本地环境，请先备份文件。\n\n"+
-                "系统内使用本地账户 darwin，初始密码同名。进入桌面后请修改。此环境不支持系统级 Apple 账户登录和 App Store。iCloud 网页会在安卓浏览器中打开。\n\n"+
-                "空间预算仅限制安装前检查和部分文件导入。桌面里面写入的文件可以超过预算。")
-            .setPositiveButton("关闭",null)
-            .setNeutralButton("项目主页",(d,i)->web("https://github.com/jbp201/SlatePort"))
-            .setNegativeButton("用浏览器打开 iCloud",(d,i)->web("https://www.icloud.com/")).show();
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        dialog.setTitle("SlatePort 使用说明");
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(shape(BG, 24));
+        window.setDimAmount(0.56f);
+
+        LinearLayout sheet = group(false);
+        int inset = dp(wide ? 24 : 16);
+        sheet.setPadding(inset, dp(12), inset, dp(12));
+        LinearLayout header = group(true);
+        flex(header, label("使用说明", 21, FG, true));
+        header.addView(action("关闭", MINT, v -> dialog.dismiss()));
+        add(sheet, header, 0);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = group(false);
+        scroll.addView(content, -1, -2);
+        add(sheet, scroll, 10);
+        add(content, label("本地登录", 16, FG, true), 0);
+        add(content, label("用 darwin 登录 macOS，初始密码同名。首次登录后请修改密码。", 14, MUTED, false), 6);
+
+        LinearLayout account = group(false);
+        account.setBackground(shape(CARD, 18));
+        account.setPadding(dp(16), dp(16), dp(16), dp(14));
+        add(account, label("Apple 账户（实验）", 16, MINT, true), 0);
+        add(account, label("在 macOS 打开「系统设置 → 登录 Apple 账户」，也可点 App Store 左下角的「登录」。", 14, FG, false), 8);
+        add(account, label("原生 4K 下界面偏小？在「系统设置 → 显示器」选 1920×1280（默认）。", 13, MUTED, false), 6);
+        divider(account);
+        add(account, label("实测可打开 Apple 账户登录页和 App Store 首页。", 14, FG, false), 0);
+        add(account, label("真实账户登录、iCloud 同步、购买及下载安装仍待验证。请自行决定是否输入重要凭据。", 13, PEACH, false), 6);
+        add(account, action("查看验证记录与限制  ↗", MINT,
+                v -> web("https://github.com/jbp201/SlatePort/blob/main/docs/NOTES.md")), 10);
+        add(content, account, 16);
+
+        add(content, label("本地环境与存储", 16, FG, true), 18);
+        add(content, label("基于 iDroid 0.12.0 构建，macOS 在应用目录内运行。首次安装默认使用简体中文。", 14, MUTED, false), 6);
+        add(content, label("空间预算用于安装和部分导入检查，实际占用可超出预算。卸载会删除本地环境，请先备份文件。", 14, MUTED, false), 6);
+        LinearLayout links = group(true);
+        flex(links, action("项目主页  ↗", MINT, v -> web("https://github.com/jbp201/SlatePort")));
+        links.addView(new View(this), dp(8), 1);
+        flex(links, action("iCloud 网页版  ↗", MINT, v -> web("https://www.icloud.com/")));
+        add(content, links, 14);
+        dialog.setContentView(sheet);
+        int width = dp(Math.min(528, getResources().getConfiguration().screenWidthDp - 32));
+        window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dialog.show();
     }
     private void web(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))); }
@@ -239,7 +280,7 @@ public final class SlateActivity extends Activity {
         add(all,hardware,16);
         add(all,label(Build.MODEL+"   /   Android "+Build.VERSION.RELEASE+"   ·   "+SpaceGuard.size(Setup.totalMemory(this))
                 +" 内存   ·   "+(wide?"平板布局":"紧凑布局"),13,MUTED,false),18);
-        add(all,label("新安装默认简体中文。预算为软限制。系统内仅支持本地账户，iCloud 网页可从「使用说明」打开。",12,MUTED,false),7);
+        add(all,label("本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。",13,MUTED,false),7);
         setContentView(sc);
         if (b==null && SlateFlow.unmetered(this)) checkVersion();
         if (b==null) SlateUpdater.onLaunch(this);
@@ -335,7 +376,7 @@ public final class SlateActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("准备 macOS "+Device.MAC.version)
             .setMessage("向导会检查处理器、GPU、存储和后台运行条件。在线安装将从 Apple 下载约 "+download+
                 "。自动下载仅在开始时检查非计费网络，切换网络可能产生流量费用。\n\n请确认你有权使用该软件。安装使用应用私有目录，无需刷机。"+
-                "首次登录使用本地账户 darwin，初始密码同名。请先修改密码，勿输入 Apple 账户。")
+                "首次登录使用本地账户 darwin，初始密码同名。Apple 账户为实验功能，详情见「使用说明」。")
             .setNegativeButton("取消",null).setPositiveButton("进入向导",(d,i)->launch(auto.isChecked())).show();
     }
     private boolean checkingPanel;
