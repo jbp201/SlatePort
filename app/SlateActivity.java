@@ -126,6 +126,7 @@ public final class SlateActivity extends Activity {
         ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_launcher_foreground);
         bar.addView(logo,dp(50),dp(50)); flex(bar,label("SlatePort",22,FG,true));
         bar.addView(action("使用说明",MUTED,v->help()));
+        bar.addView(action("控制台",MUTED,v->SlateConsole.show(this)));
         bar.addView(action("设置",MINT,v->startActivity(new Intent(this,SettingsActivity.class))));
         add(all,bar,0);
         LinearLayout body=group(wide); body.setGravity(Gravity.TOP);
@@ -146,8 +147,8 @@ public final class SlateActivity extends Activity {
         int inner=dp(wide?22:18); options.setPadding(inner,inner,inner,inner);
         LinearLayout cap=group(true); flex(cap,label("空间预算",18,FG,true)); storage=label("",23,MINT,true);
         cap.addView(storage); add(options,cap,0);
-        budget=new SeekBar(this); budget.setContentDescription("空间预算，每格 8 GiB");
-        budget.setMax((Plan.MAX-Plan.MIN)/8); budget.setProgress((SpaceGuard.budget(this)-Plan.MIN)/8);
+        budget=new SeekBar(this); budget.setContentDescription("空间预算，每格 4 GiB");
+        budget.setMax((Plan.MAX-Plan.MIN)/Plan.STEP); budget.setProgress((SpaceGuard.budget(this)-Plan.MIN)/Plan.STEP);
         budget.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
         budget.setThumbTintList(android.content.res.ColorStateList.valueOf(MINT));
         budget.setMinimumHeight(dp(44)); add(options,budget,2);
@@ -155,7 +156,7 @@ public final class SlateActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
             public void onProgressChanged(SeekBar b,int p,boolean fromUser) {
-                if(fromUser) { prefs.edit().putInt("budget",Plan.MIN+p*8).apply(); refreshPlan(); }
+                if(fromUser) { prefs.edit().putInt("budget",Plan.MIN+p*Plan.STEP).apply(); refreshPlan(); }
             }
         });
         freeText=label("",13,MUTED,false); add(options,freeText,1);
@@ -203,12 +204,14 @@ public final class SlateActivity extends Activity {
         add(all,label("新安装默认简体中文。预算为软限制。系统内仅支持本地账户，iCloud 网页可从「使用说明」打开。",12,MUTED,false),7);
         setContentView(sc);
         if (b==null && SlateFlow.unmetered(this)) checkVersion();
+        if (b==null) SlateUpdater.onLaunch(this);
     }
     private View actions;
     @Override protected void onResume() {
         super.onResume();
         input.start();
         refresh();
+        SlateUpdater.onResume(this);
     }
     @Override protected void onPause() {
         input.stop();

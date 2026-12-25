@@ -25,6 +25,11 @@ public final class PlanTest {
         expect(Plan.remaining(256*g,128*g,80)==0);
         expect(Plan.remaining(256*g,-1,80)==0);
         expect(Plan.remaining(256*g,0,0)==0);
+        expect(Plan.MIN==16 && Plan.MAX==1024 && Plan.STEP==4 && (Plan.MAX-Plan.MIN)%Plan.STEP==0);
+        expect(Plan.remaining(1024*g,100*g,Plan.MAX)==924*g);
+        expect(Plan.remaining(1024*g,100*g,Plan.MIN)==0);
+        expect(Plan.remaining(1024*g,0,Plan.MIN)==16*g);
+        expect(Plan.remaining(1024*g,0,Plan.MAX+1)==0);
         expect(Plan.required(65*g,14*g,9*g)==56*g);
         expect(Plan.required(65*g,14*g,20*g)==51*g);
         expect(!Plan.auto(true,false,false,false,70*g,65*g));

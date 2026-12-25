@@ -5,7 +5,7 @@ package io.github.jbp201.slateport;
 final class Plan {
     static final long GIB = 1L << 30;
     static final long RESERVE = 8 * GIB;
-    static final int MIN = 64, MAX = 384;
+    static final int MIN = 16, MAX = 1024, STEP = 4;
     /** Lenovo Y900 13 native panel: 3840 x 2560. */
     static final int NATIVE_WIDTH = 3840;
     /** Manual desktop widths, widest first. Height follows the device's 3:2 display aspect. */

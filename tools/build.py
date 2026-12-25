@@ -20,7 +20,7 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
@@ -145,6 +145,9 @@ def overlay(source, *, beta=False):
         if f.suffix == ".xml":
             s = s.replace("iDroid", NAME)
         if f.name == "AndroidManifest.xml":
+            s = sub(s, '    <uses-permission android:name="android.permission.CAMERA" />',
+                    '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+                    '    <uses-permission android:name="android.permission.CAMERA" />')
             s = s.replace('android:screenOrientation="portrait"', 'android:screenOrientation="unspecified"')
             start = s.index("            <intent-filter>")
             stop = s.index("        </activity>", start)
@@ -305,6 +308,11 @@ def overlay(source, *, beta=False):
             s = sub(s, "            defaultNetwork = network;\n            refreshAll();\n        }\n    }\n\n    @Override public void onCapabilitiesChanged",
                     "            if (!network.equals(defaultNetwork)) return;\n            refreshAll();\n        }\n    }\n\n    @Override public void onCapabilitiesChanged")
         if f.name == "MainActivity.java":
+            s = sub(s,
+                    "        if (mac || !panel.showsIos()) {\n            moveTaskToBack(true);\n        } else {\n            panel.home();\n        }",
+                    "        if (mac) {\n            startActivity(new android.content.Intent(this, SlateActivity.class)\n"
+                    "                    .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));\n"
+                    "        } else if (!panel.showsIos()) {\n            moveTaskToBack(true);\n        } else {\n            panel.home();\n        }")
             s = sub(s, "        resumed = true;\n        refreshPowerState();",
                     """        resumed = true;
         if (mac && Kernel.hasFirmware(this)) {
@@ -333,6 +341,14 @@ def overlay(source, *, beta=False):
             if (macControls != null) macControls.updateHardwareKeyboard(getResources().getConfiguration());
             return;
         }""")
+        if f.name == "MacControls.java":
+            s = sub(s,
+                    '        bar.addView(keyChip(context.getString(R.string.clip_title), v -> clipboard.run()));',
+                    '        bar.addView(keyChip(context.getString(R.string.clip_title), v -> clipboard.run()));\n'
+                    '        bar.addView(keyChip("控制台", v -> {\n'
+                    '            if (getContext() instanceof android.app.Activity)\n'
+                    '                SlateConsole.show((android.app.Activity) getContext());\n'
+                    '        }));')
         if f.name == "PanelView.java":
             s = sub(s, "    private static boolean isStylus(MotionEvent e, int pointerIndex) {",
                     """    private boolean slatePenDown;
@@ -418,7 +434,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "300", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "400", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")

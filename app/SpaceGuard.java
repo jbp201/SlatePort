@@ -16,7 +16,11 @@ final class SpaceGuard {
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("slate",Context.MODE_PRIVATE);
     }
-    static int budget(Context c) { return prefs(c).getInt("budget",96); }
+    static int budget(Context c) {
+        int saved=prefs(c).getInt("budget",96);
+        int clamped=Math.max(Plan.MIN,Math.min(Plan.MAX,saved));
+        return Plan.MIN+Math.round((clamped-Plan.MIN)/(float)Plan.STEP)*Plan.STEP;
+    }
     static long free(Context c) { return new StatFs(c.getFilesDir().getPath()).getAvailableBytes(); }
     static String size(long n) {
         return n < 0 ? "未知" : String.format(Locale.ROOT,"%.1f GiB",n / (double)Plan.GIB);
