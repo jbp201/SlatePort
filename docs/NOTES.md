@@ -215,6 +215,18 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **修复**：`onResume()` 取当前 `versionName` 数值；`pending` 或持久化的 `currentDownload()` 若其 tag 版本 ≤ 已安装版本，只清除记录而不下载；只有更新版本才在权限允许时启动/续传。`clearDownload()` 只清 SlatePort prefs，不删除外部文件；旧孤儿文件不再被新请求复用（`download()` 会删同名目标）。
 - **验证**：main 连续两次构建 SHA-256 `3ffbdb1cff6f3fedd81d4d5f7d67a89595a5ee7713bc2fdd2e31f02b1404a355`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机结果见发布后记录。
 
+## v0.4.5 → v0.4.6 真机自动更新完整记录（2026-12-26 02:16–02:25）
+- 设备运行最终 v0.4.5/405，启动后由控制台手动检查，日志 `found v0.4.6 (SlatePort-v0.4.6.apk)`。系统权限已允许，`SlatePortUpdate: download started id=131 attempt=1`。旧 v0.4.3 留下的 orphan pending 仍在写 `SlatePort-v0.4.4.apk`，使 id131/132 排队 `status=2 bytes=0`；新 watchdog 分别30秒日志 `download retry 1 after status=2 bytes=0 no progress for 30102ms`→`download started id=132 attempt=2`，`retry 2 after …30180ms`→`id=133 attempt=3`。这不是网络断线导致，但验证了重试/重新入队/尝试计数真实生效。
+- 清除遗留 provider（`am force-stop com.android.providers.downloads`）后，id133 于02:17:52启动并正确创建 `SlatePort-v0.4.6.apk`；真实字节从02:18的2.5MB、02:20的12.9MB、02:21的20.9MB、02:23的31.5MB增长到02:24完成（约100KB/s）。02:24:03日志 `SlatePortUpdate: download verified and installer opened for v0.4.6`，顶部变为 `com.android.packageinstaller/.PackageInstallerActivityExtra`。
+- ZUI 安装器显示「SlatePort(0.4.6)将替换当前版本，会保存所有以前的用户数据。」第一次点「直接安装」进入「未申请新的权限」确认页，第二次点「直接安装」后 `InstallInstallingExtra`，最终 `InstallSuccessExtra`。`dumpsys package`：versionCode=406、versionName=0.4.6、lastUpdateTime=2026-12-26 02:25:00。截图 `research/v046_installed.png`。点「打开」启动新版本，自动检查日志 `found v0.4.7`，说明安装后进程重启与新版本生效。**结论：真实发现→DownloadManager下载→重试→SHA-256校验→系统安装器两次确认→覆盖升级→新版本启动，全链路打通（无卸载、数据保留）。** 发现旧 pending 残留根因，已在 v0.4.7代码修复，待下一版真机验证该修复。
+- **v0.4.7 候选撤回**：首次看到 GPT 深色弹窗（`research/v047_dark_update.png`）时，标题/版本绿色高亮/说明卡片正常，但底部「稍后」「下载并安装」两个Button高度仅1px（uiautomator bounds `[1330,1821][1740,1822]`、`[1770,1821][2510,1822]`），文字不可见，主按钮背景也看不到。不能对外保留此构建：已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`；代码修复交 GPT，随后以新版本号重新发布。v0.4.6（旧系统弹窗，功能正常）保持最高可用预发布。
+
+## 0.4.9 深色更新弹窗按钮修复与最终发布候选（2026-12-26 凌晨）
+
+- **v0.4.7 候选撤回**：实机发现 GPT UI-004 深色弹窗底部按钮高度1px不可见，已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`。该版本不对外提供。
+- **修复**：大总管直接在大总管主工作树 `SlateUpdater.offer()` 把底部按钮 LayoutParams 高度由 `MATCH_PARENT` 改为固定 `dp(50)`（actionHeight），保留 GPT 的深色圆角、薄荷绿标题与卡片视觉。另在 `plainNotes()` 过滤含64位十六进制摘要的行及「下载/校验值」小标题，弹窗不再出现跨行乱码似的长哈希，校验仍由安装前 SHA-256 强制完成。包含 v0.4.7 加入的 `onResume()` 旧 pending/中断任务版本比较清理。v0.4.8/408 作为内部真机验收版本（未发布 GitHub Release）；最终对外版本为 v0.4.9/409。
+- **验证**：最终 main 连续两次构建 SHA-256 `2fdbc111f16f1fd91428d6a3fdcac6b125fc9acb0f74d638a7b954629e54698a`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机截图与 OTA 见下。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

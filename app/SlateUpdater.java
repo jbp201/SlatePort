@@ -169,7 +169,15 @@ final class SlateUpdater {
     /** Release notes are Markdown on GitHub but plain text in the dialog. */
     private static String plainNotes(String s) {
         if (s == null) return "";
-        String t = s.replace("\r", "").replace("**", "").replace("`", "");
+        StringBuilder visible = new StringBuilder();
+        for (String line : s.replace("\r", "").split("\n")) {
+            String trimmed = line.trim();
+            // The installer checks the digest itself; a 64-character hash only clutters the dialog.
+            if (trimmed.matches(".*[0-9a-fA-F]{64}.*")) continue;
+            if (trimmed.matches("(?i)^#{1,6}\\s*(下载|校验值)\\s*$")) continue;
+            visible.append(line).append('\n');
+        }
+        String t = visible.toString().replace("**", "").replace("`", "");
         t = t.replaceFirst("(?s)^\\s*#\\s+SlatePort[^\\n]*\\n+", "");
         t = t.replaceAll("(?m)^\\s{0,3}#{1,6}\\s*", "");
         t = t.replaceAll("(?m)^\\s*[-*+]\\s+", "• ");
@@ -246,9 +254,10 @@ final class SlateUpdater {
             dialog.dismiss();
             startUpdate(a, r);
         });
-        actions.addView(later, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
+        int actionHeight = dp(a, 50);
+        actions.addView(later, new LinearLayout.LayoutParams(0, actionHeight, 1));
         actions.addView(new View(a), dp(a, 12), 1);
-        actions.addView(install, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1.8f));
+        actions.addView(install, new LinearLayout.LayoutParams(0, actionHeight, 1.8f));
         sheet.addView(actions, MATCH_PARENT, WRAP_CONTENT);
         dialog.setContentView(sheet);
         window.setLayout(dp(a, width), WRAP_CONTENT);
