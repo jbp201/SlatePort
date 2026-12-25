@@ -6,6 +6,31 @@ final class Plan {
     static final long GIB = 1L << 30;
     static final long RESERVE = 8 * GIB;
     static final int MIN = 64, MAX = 384;
+    /** Lenovo Y900 13 native panel: 3840 x 2560. */
+    static final int NATIVE_WIDTH = 3840;
+    /** Manual desktop widths, widest first. Height follows the device's 3:2 display aspect. */
+    static final int[] WIDTHS = {3840, 3360, 3200, 2880, 2560, 2400, 1920, 1600, 1440, 1280};
+    static int indexOfWidth(int width) {
+        for (int i = 0; i < WIDTHS.length; i++) if (WIDTHS[i] == width) return i;
+        return -1;
+    }
+    /**
+     * Landscape {width, height} for a macOS panel width cap. Existing caps up to 2560 only
+     * downscale, exactly as iDroid v0.12.0 did. Explicit higher choices scale to the requested
+     * width up to 3840 so the Y900 13 can use its native 3840 x 2560 panel even when Android
+     * runs its display at a reduced mode. Heights are rounded to an even pixel count.
+     */
+    static int[] localGeometry(int maxWidth, int displayW, int displayH) {
+        int w = Math.max(displayW, displayH), h = Math.min(displayW, displayH);
+        if (w < 1280 || h < 720) { w = 1920; h = 1080; }
+        int cap = maxWidth > 0 ? Math.max(1280, Math.min(NATIVE_WIDTH, maxWidth)) : 2560;
+        if (w > cap || (maxWidth > 2560 && w >= 1280)) {
+            h = Math.round(h * ((float) cap / w) / 2f) * 2;
+            w = cap;
+        }
+        w &= ~1; h &= ~1;
+        return new int[]{w, h};
+    }
     static long remaining(long free, long used, int gib) {
         if (used < 0 || gib < MIN || gib > MAX || free <= RESERVE) return 0;
         return Math.min(free - RESERVE, Math.max(0L, gib * GIB - used));

@@ -49,8 +49,11 @@ SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于
   网络诊断、默认简体中文种子等），构建时复制进生成的包。
 - `tests/PlanTest.java`：纯 JVM 测试（空间/自动下载/分辨率/版本/目录解析/XML 防护/笔键/
   语言种子）；`tools/test.py` 另外检查已构建 APK 的结构、运行时库哈希、许可证与 JNI 桥。
-- 版本：`0.2.0`（versionCode 200）。公开 Release v0.2.0 的 APK SHA-256 为
+- 版本：`0.3.0`（versionCode 300）。公开 Release v0.3.0 的 APK SHA-256 为
+  `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782`；上一版 v0.2.0 为
   `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3`。
+  0.3.0 新增 macOS 桌面分辨率 10 档手动选择（含 Y900 13 原生 3840×2560）及运行中换档重启提示，
+  详见 `docs/releases/v0.3.0.md`；新分辨率尚未在 Y900 实机验证。
 
 ## 常用命令
 

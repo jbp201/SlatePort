@@ -56,19 +56,46 @@ public final class SlateActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("知道了",null).show();
     }
     private void controls() {
-        String[] modes={"自适应   ·   最高 1920 px","清晰   ·   1920 px","均衡   ·   1600 px","轻量   ·   1280 px"};
-        new AlertDialog.Builder(this).setTitle("本机桌面宽度上限")
-            .setSingleChoiceItems(modes,prefs.getInt("mode",0),(d,i)->{
-                prefs.edit().putInt("mode",i).apply(); refreshPlan(); d.dismiss();
+        int[] dm=Device.macLocalDisplayMetrics(this);
+        int chosen=savedWidth();
+        String[] modes=new String[Plan.WIDTHS.length+1];
+        modes[0]="自适应   ·   最高 1920 px（按温度与电量）";
+        int checked=0;
+        for(int i=0;i<Plan.WIDTHS.length;i++){
+            int width=Plan.WIDTHS[i];
+            int[] g=MacDesktop.resolveLocalGeometry(width,dm[0],dm[1],dm[2]);
+            modes[i+1]=(width==Plan.NATIVE_WIDTH?"原生 4K   ·   ":"")+g[0]+" × "+g[1];
+            if(width==chosen) checked=i+1;
+        }
+        new AlertDialog.Builder(this).setTitle("桌面分辨率（macOS 画面）")
+            .setSingleChoiceItems(modes,checked,(d,i)->{
+                int width=i==0?0:Plan.WIDTHS[i-1];
+                prefs.edit().putInt("resolution",width).remove("mode").apply();
+                Device.MacResolutionCap.fromMaxWidth(width==0?adaptiveWidth():width).save(this);
+                refreshPlan(); d.dismiss();
             }).setNegativeButton("取消",null).show();
     }
-    private int widthLimit() {
-        int mode=prefs.getInt("mode",0);
-        if (mode>0) return new int[]{1920,1920,1600,1280}[mode];
+    private int savedWidth() {
+        if (prefs.contains("resolution")) {
+            int width=prefs.getInt("resolution",0);
+            return Plan.indexOfWidth(width)>=0?width:0;
+        }
+        int old=prefs.getInt("mode",0);
+        return old==1?1920:old==2?1600:old==3?1280:0;
+    }
+    private int adaptiveWidth() {
         PowerManager power=getSystemService(PowerManager.class);
         BatteryManager battery=getSystemService(BatteryManager.class);
         return Plan.resolution(1920,Build.VERSION.SDK_INT>=29?power.getCurrentThermalStatus():0,
             power.isPowerSaveMode(),battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),battery.isCharging());
+    }
+    private int widthLimit() {
+        int width=savedWidth();
+        return width>0?width:adaptiveWidth();
+    }
+    private String resolutionName() {
+        int width=savedWidth();
+        return width==0?"自适应":width==Plan.NATIVE_WIDTH?"原生 4K":width+" px";
     }
     private void help() {
         new AlertDialog.Builder(this).setTitle("关于 SlatePort")
@@ -206,8 +233,12 @@ public final class SlateActivity extends Activity {
         projection.setTextColor(fits&&room>0?MUTED:PEACH);
         projection.setText(used<0?"无法测量应用用量，暂停新下载。":installed?"预算内还可使用 "+SpaceGuard.size(room)+"，为安卓保留 8 GiB 余量。":
             fits?"安装还需 "+SpaceGuard.size(peak)+"，为安卓保留 8 GiB 余量。":"在线安装还差 "+SpaceGuard.size(Math.max(peak+Plan.RESERVE-free,peak+used-SpaceGuard.budget(this)*Plan.GIB))+"，请检查预算和剩余空间。");
-        controls.setText(new String[]{"自适应","清晰","均衡","轻量"}[prefs.getInt("mode",0)]+"   ›");
-        profile.setText("下次冷启动宽度上限 "+widthLimit()+" px"+(prefs.getInt("mode",0)==0?"，根据温度和电量调整。":"。"));
+        int width=widthLimit();
+        int[] dm=Device.macLocalDisplayMetrics(this);
+        int[] geom=MacDesktop.resolveLocalGeometry(width,dm[0],dm[1],dm[2]);
+        controls.setText(resolutionName()+"   ›");
+        profile.setText("下次冷启动桌面 "+geom[0]+" × "+geom[1]+" px"+(savedWidth()==0?"，根据温度和电量自动选择。":"。")+
+            (installed?"更改已运行的 macOS 分辨率时，启动会提示重启。":""));
     }
     private void checkVersion() {
         if (checking) return;
@@ -260,11 +291,44 @@ public final class SlateActivity extends Activity {
                 "首次登录使用本地账户 darwin，初始密码同名。请先修改密码，勿输入 Apple 账户。")
             .setNegativeButton("取消",null).setPositiveButton("进入向导",(d,i)->launch(auto.isChecked())).show();
     }
-    private void launch(boolean automatic) {
-        Device.MacResolutionCap.fromMaxWidth(widthLimit()).save(this);
-        boolean setup=DownloadService.running() || Setup.needed(this);
+    private boolean checkingPanel;
+    private void openMain(boolean setup, boolean automatic) {
         Intent i=new Intent(this,setup?SetupActivity.class:MainActivity.class);
         if (automatic) i.putExtra(SlateFlow.AUTO,true).putExtra(SlateFlow.BOOT,true);
         startActivity(i);
+    }
+    private void launch(boolean automatic) {
+        Device.MacResolutionCap.fromMaxWidth(widthLimit()).save(this);
+        boolean setup=DownloadService.running() || Setup.needed(this);
+        if (setup) { openMain(true,automatic); return; }
+        if (checkingPanel) return;
+        final Context app=getApplicationContext();
+        final String desired=Kernel.effectiveMacPanelSpec(app);
+        checkingPanel=true;
+        new Thread(()->{
+            final String running=Kernel.probeRunningMacPanelSpec(app);
+            ui.post(()->{
+                checkingPanel=false;
+                if (isFinishing() || isDestroyed()) return;
+                if (!BootStats.macDesktopRestartNeeded(running,desired)) { openMain(false,automatic); return; }
+                String current=running==null||running.isEmpty()?"其他设置":running;
+                new AlertDialog.Builder(this).setTitle("应用新的桌面分辨率")
+                    .setMessage("新设置为 "+desired+"，正在运行的 macOS 为 "+current+"。\n\n立即重启 macOS 使新分辨率生效，未保存的文档可能丢失；"+
+                        "选择「稍后」保留当前画面，新分辨率在下次冷启动时生效。")
+                    .setPositiveButton("立即重启",(d,w)->restartMac(app))
+                    .setNegativeButton("稍后",(d,w)->openMain(false,automatic))
+                    .setNeutralButton("取消",null).show();
+            });
+        },"probe-mac-resolution").start();
+    }
+    private void restartMac(Context app) {
+        new Thread(()->{
+            Kernel.restartMac(app);
+            ui.post(()->{
+                if (isFinishing() || isDestroyed()) return;
+                startActivity(new Intent(this,MainActivity.class).setAction(MainActivity.ACTION_MAC_RESTARTED)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            });
+        },"restart-mac").start();
     }
 }

@@ -18,7 +18,7 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
@@ -126,6 +126,66 @@ def overlay(source):
         if f.name == "Device.java":
             s = sub(s, "d = PHONE;", "d = MAC;")
             s = sub(s, "{PHONE, PAD, MAC, WATCH, TV, HOMEVIEW}", "{MAC}")
+            s = sub(s,
+                    "        AUTO(0),\n        W1920(1920),",
+                    "        AUTO(0),\n        W3840(3840),\n        W3360(3360),\n        W3200(3200),\n"
+                    "        W2880(2880),\n        W2560(2560),\n        W2400(2400),\n        W1920(1920),")
+        if f.name == "MacDesktop.java":
+            s = sub(s,
+                    """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
+        int w = Math.max(displayW, displayH);
+        int h = Math.min(displayW, displayH);
+        if (w < 1280 || h < 720) {
+            w = DEFAULT_WIDTH;
+            h = DEFAULT_HEIGHT;
+        }
+        int cap = maxWidthCap > 0 ? Math.max(1280, Math.min(2560, maxWidthCap)) : 2560;
+        if (w > cap) {
+            h = Math.round(h * ((float) cap / w));
+            w = cap;
+        }
+        w &= ~1;
+        h &= ~1;
+        // Caps below 2560 use recommended desktop DPI (<=160 ppi) so CoreDisplay keeps native 1.0x
+        // scaling instead of picking a half-size 2.0x HiDPI mode on high-DPI tablet/phone panels.
+        int ppi = (maxWidthCap > 0 && w < 2560)
+                ? recommendedDpi(w, h)
+                : (displayDpi >= 120 && displayDpi <= 1000 ? displayDpi : 416);
+        return new int[] {w, h, ppi};
+    }""",
+                    """    static int[] resolveLocalGeometry(int maxWidthCap, int displayW, int displayH, int displayDpi) {
+        // SlatePort: width caps up to 3840 px for the Y900 13 native 3840 x 2560 panel.
+        int[] size = Plan.localGeometry(maxWidthCap, displayW, displayH);
+        int w = size[0], h = size[1];
+        // Caps below 2560 use recommended desktop DPI (<=160 ppi) so CoreDisplay keeps native 1.0x
+        // scaling instead of picking a half-size 2.0x HiDPI mode on high-DPI tablet/phone panels.
+        int ppi = (maxWidthCap > 0 && w < 2560)
+                ? recommendedDpi(w, h)
+                : (displayDpi >= 120 && displayDpi <= 1000 ? displayDpi : 416);
+        return new int[] {w, h, ppi};
+    }""")
+            s = sub(s,
+                    "        int[] auto = resolveLocalGeometry(0, displayW, displayH, displayDpi);\n"
+                    "        List<Integer> kept = new ArrayList<>();\n"
+                    "        int lastW = -1, lastH = -1;\n"
+                    "        for (int cap : allCaps) {\n"
+                    "            if (cap <= 0) {\n"
+                    "                kept.add(0);\n"
+                    "                continue;\n"
+                    "            }\n"
+                    "            if (cap > auto[0]) continue;",
+                    "        int[] auto = resolveLocalGeometry(0, displayW, displayH, displayDpi);\n"
+                    "        int physical = Math.max(displayW, displayH);\n"
+                    "        if (physical < 1280 || Math.min(displayW, displayH) < 720) physical = DEFAULT_WIDTH;\n"
+                    "        int widest = Math.min(MAX_WIDTH, physical);\n"
+                    "        List<Integer> kept = new ArrayList<>();\n"
+                    "        int lastW = -1, lastH = -1;\n"
+                    "        for (int cap : allCaps) {\n"
+                    "            if (cap <= 0) {\n"
+                    "                kept.add(0);\n"
+                    "                continue;\n"
+                    "            }\n"
+                    "            if (cap > widest) continue;")
         if f.name == "SetupActivity.java":
             s = sub(s, "else if (Setup.needsMacGuide(this)) step = Step.FIRST_BOOT;",
                     "else if (Setup.needsMacGuide(this)) step = Step.FIRST_BOOT;\n"
@@ -262,7 +322,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "200", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "300", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")

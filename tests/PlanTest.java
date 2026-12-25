@@ -38,6 +38,27 @@ public final class PlanTest {
         expect(Plan.resolution(1920,2,false,55,true)==1600);
         expect(Plan.resolution(1920,3,false,55,true)==1280);
         expect(Plan.resolution(1920,0,true,55,false)==1600);
+        expect(Plan.WIDTHS[0]==Plan.NATIVE_WIDTH && Plan.NATIVE_WIDTH==3840);
+        expect(Plan.indexOfWidth(3840)==0 && Plan.indexOfWidth(2880)==3 && Plan.indexOfWidth(1920)==6
+                && Plan.indexOfWidth(1280)==Plan.WIDTHS.length-1 && Plan.indexOfWidth(9999)<0 && Plan.indexOfWidth(0)<0);
+        for (int i=1; i<Plan.WIDTHS.length; i++) expect(Plan.WIDTHS[i-1]>Plan.WIDTHS[i]);
+        // Y900 13 (3840x2560, 3:2) desktop geometry for every offered width.
+        int[][] y900={{3840,3840,2560},{3360,3360,2240},{3200,3200,2134},{2880,2880,1920},
+            {2560,2560,1706},{2400,2400,1600},{1920,1920,1280},{1600,1600,1066},
+            {1440,1440,960},{1280,1280,854}};
+        for (int[] row:y900) {
+            int[] geom=Plan.localGeometry(row[0],3840,2560);
+            expect(geom[0]==row[1] && geom[1]==row[2] && (geom[0]&1)==0 && (geom[1]&1)==0);
+        }
+        // A reduced Android display mode still yields the exact native even geometry.
+        expect(Plan.localGeometry(3840,2560,1706)[0]==3840 && Plan.localGeometry(3840,2560,1706)[1]==2560);
+        expect(Plan.localGeometry(3840,1920,1280)[1]==2560);
+        // Existing iDroid geometry expectations remain unchanged for caps up to 2560.
+        expect(Plan.localGeometry(0,1800,2880)[0]==2560 && Plan.localGeometry(0,1800,2880)[1]==1600);
+        expect(Plan.localGeometry(1920,1800,2880)[0]==1920 && Plan.localGeometry(1920,1800,2880)[1]==1200);
+        expect(Plan.localGeometry(1600,1800,2880)[1]==1000);
+        expect(Plan.localGeometry(1600,1080,2400)[0]==1600 && Plan.localGeometry(1600,1080,2400)[1]==720);
+        expect(Plan.localGeometry(0,800,600)[0]==1920 && Plan.localGeometry(0,800,600)[1]==1080);
         expect(Plan.version("27.10")>Plan.version("27.3.1"));
         expect(Plan.version("27.2b")<0);
         String root="<plist><dict><key>MobileDeviceSoftwareVersionsByVersion</key><dict>";
