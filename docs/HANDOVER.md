@@ -327,6 +327,8 @@ SlatePort 的界面设计、视觉与交互统一由 **GPT** 负责（用户评�
 
 | 2026-12-26 01:49–02:02 | v0.4.4 发布与首次真实 OTA 测试；发现并修复更新重试缺陷，构建 v0.4.5 | 大总管（GPT UI-003 已合并） | v0.4.4 提交 `1af4ec5`、tag `v0.4.4`、Release id `497573653`，APK SHA-256 `719707a2…b5b64` 已上传。设备留在 v0.4.3 进行真实 OTA：控制台检查发现 v0.4.4 弹窗正常；允许未知来源流程正常；DownloadManager 下载 ID 129 约5秒后因 GitHub 中断进入 WAITING_TO_RETRY，ZUI JobScheduler 丢重试任务，旧代码无限等待，未安装。另发现弹窗原样显示 Markdown。大总管修改 `app/SlateUpdater.java`：手动重排重试最多24次（按状态8/15/30秒无进展触发）、回前台续接、仍做SHA校验、更新说明转纯文本。最终 v0.4.5/405 两次同 SHA-256 `45659a0e…95d0cd`（35,143,567B），73项测试/APK检查通过。下一步发布 v0.4.5 后用仍装 v0.4.3 的设备继续真实 OTA，成功后验收 GPT UI-003 帮助面板；再派 GPT 重做更新弹窗视觉。**进展**：v0.4.5 发布 Release id `497580090`（digest `45659a0e…95d0cd`）；旧 v0.4.3 updater 第二次手工尝试下载 v0.4.5，ID130 正常开始但设备网络仅约30KB/s、约5分钟只写入9.4MB/35.1MB，未断线；为免久等用 `am force-stop com.android.providers.downloads` 取消旧任务并 `adb install -r` 最终 v0.4.5（405）。实机确认 UI-003 验收通过（`research/v045_help.png`），GPT 已通过 DSH 成功送达 UI-003 通知；已排队 UI-004 重做更新弹窗视觉（仅 `SlateUpdater.offer` 呈现，保留重试后端）。固定 updater 的 OTA 全流程待 v0.4.6 真机验证。 |
 
+| 2026-12-26 02:02–02:15 | v0.4.5 实机验收；GPT UI-004 重做更新弹窗；构建 v0.4.6 准备真机 OTA | GPT（UI-004）+ 大总管 | 最终 v0.4.5 直接安装后启动 macOS、本地登录成功，页脚及「使用说明」深色面板实机验收通过（`research/v045_launcher.png`、`v045_help.png`），界面完整精致；设备留在 v0.4.5 Apple 账户登录页（截图 `v045_apple_ready.png`）。GPT 收到排队任务后在 `SlatePort-night-ui` 提交 `fd2d83e`（仅 `SlateUpdater.java` +129/-6）：深色圆角更新弹窗、版本对比薄荷绿高亮、说明卡片420dp滚动区、固定底部「稍后/下载并安装」按钮；保留下载重试/校验后端。大总管合并 `05355b5`，VERSION 0.4.6/406，两次构建同 SHA-256 `4dea45152043ec54b9f9183b0944aec584bf9f1ad0d1a3f8543abfbb9f911110`（35,147,663B），73项测试/APK检查通过。下一步发布 v0.4.6 后用设备 v0.4.5 的固定 updater 真机验证弹窗、下载进度、自动重试、SHA校验、安装器、重启后版本与数据。 |
+
 ## 8. 发布清单（下次版本照此执行）
 
 1. 全量测试 + 确定性构建两次比对；模拟器/实机按改动范围验证并更新 `docs/NOTES.md`。

@@ -203,6 +203,12 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **实现（`app/SlateUpdater.java`）**：① `download()` 持久化 URL/资源名/显示名/页面并记录尝试次数与最后进度时间；② `poll()` 读取已下载字节，有进度刷新时间；状态 `STATUS_PAUSED` 8 秒无进展、`STATUS_PENDING` 15 秒、其他非成功状态 30 秒无进展，或状态直接 FAILED/行丢失时调用 `retryDownload()`；移除旧任务、清理残留文件后延迟重新入队，最多 24 次，记录 `SlatePortUpdate: download started id=… attempt=N`、`download retry N after …`、`download verified and installer opened for …`；③ `onResume()` 自动续接没有 download_id 但元数据尚在的中断任务；④ 成功后仍校验 GitHub digest 的 SHA-256 才打开安装器；⑤ `plainNotes()` 去掉 H1/Markdown 标记、列表转「• 」、链接保留文字，弹窗按纯文本显示。未改 UI 配色，更新弹窗视觉重做可继续交 GPT。
 - **验证**：最终 main 连续两次构建 SHA-256 `45659a0e22b6526d780efd97494eb87f912b94288411156b0147b3b13e95d0cd`（35,143,567 字节）；73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机更新验证见发布后记录。
 
+## 0.4.6 GPT UI-004：深色更新弹窗（2026-12-26 凌晨）
+
+- **来源与整合**：GPT 在 `SlatePort-night-ui` 的 `ui/nightly-polish` 基于 7f056b2 提交 `fd2d83e`（仅改 `app/SlateUpdater.java` +129/-6）。大总管审查合并 `05355b5`，确认只替换 `offer(Activity, Release)` 的呈现并新增 `dp/rounded/updateButton` 私有 helper；`download/retryDownload/poll/onResume/plainNotes`、prefs 键、下载 URL 校验与 SHA-256 校验全部保留。
+- **界面**：`Dialog(Theme_Material_Dialog_NoActionBar)` 深色圆角背景 `BG` 半径24dp；标题「SlatePort 更新」；版本对比「当前版本 X → vX」中新版本薄荷绿加粗放大1.5×；正文纯文本更新说明置于 `CARD` 圆角18dp 卡片，15sp/行距；ScrollView 高度上限420dp，标题/正文可滚动，底部「稍后」「下载并安装」按钮固定；主按钮薄荷绿底 `INK`字、次按钮 `CARD`底 `MUTED`字，带 Ripple；最大宽度520dp，窄屏边距自适应。实际呈现由真机截图验收。
+- **验证**：最终 main 连续两次构建 SHA-256 `4dea45152043ec54b9f9183b0944aec584bf9f1ad0d1a3f8543abfbb9f911110`（35,147,663 字节），73项 JVM 与 APK 结构/通知/JNI/原生库检查通过。自动更新真实升级测试见下条。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。
