@@ -105,7 +105,7 @@ SlatePort 把上游 iDroid v0.12.0 改造成「面向联想拯救者 Y900 13 的
 | 可复现优化（本次） | `tools/build.py` 为所有追加条目固定 ZIP 时间 `(1980,1,1,0,0,0)`；连续两次构建得到同一 SHA-256 `88cf6d50134d25d4994781090ba4e25b3e18c569f8164b83326e5aee7e53a08c`；与已发布 v0.2.0 相比仍为 100 条目 CRC 全同、证书相同，单测与 APK 结构检查通过 |
 | `tools/test.py`（本次） | 从 `tools/build.py` 读取 `VERSION`，不再硬编码 `dist/SlatePort-v0.2.0.apk` |
 | 上游锚点审计器（本次） | 新增 `tools/overlay_audit.py`：AST 提取 `build.py` 中 18 条字面 `sub()` 锚点并核对候选源码唯一匹配，同时检查 4 个 JNI 类的原生声明与 `DisplayLink` 回调。实测：`.cache/source.zip` 18/18 通过；`efeddd5` 与 `a576161` 均 15/18（同一 3 处 `MainActivity` 输入锚点失败），退出码 1；JNI 声明均为 13/3/1/1 |
-| 轻量 CI（本次，已验证） | 新增 `.github/workflows/check.yml`：push/PR/手动触发下用 Temurin JDK 17 + Python 3.12 获取并校验固定上游源码、运行 JVM 单测与锚点审计。首次运行于提交 `bc16833` 全部成功（run `51803321184`：jvm-and-overlay，7 个执行步骤均 success）；不包含 Android SDK 构建与模拟器 |
+| CI（本次，已验证） | `.github/workflows/check.yml` 含两个作业：① `jvm-and-overlay`：Temurin JDK 17 + Python 3.12 获取并校验固定上游源码、跑 JVM 单测与锚点审计（run `51803321184` 首次成功）；② `build-and-reproduce`：使用 GitHub 托管 Ubuntu runner 预装 Android SDK 安装 `platforms;android-37.0` 与 `build-tools;36.1.0`，以固定输入构建 APK 两次，`cmp` 验证字节一致，再跑 `tools/test.py` 与锚点审计。提交 `9e35cbc` 的 run `51804312400` 两个作业全部 success（含两次构建、字节比对与 APK 结构检查）。不包含模拟器/实机 |
 
 说明：已发布的 v0.2.0 资产是旧脚本产物，其时间戳含构建当时时钟，无法复原为同一字节哈希；
 新脚本从下一次构建起字节级可复现，语义内容与 v0.2.0 相同（NOTICE/README 未改）。验证后
@@ -128,9 +128,10 @@ SlatePort 把上游 iDroid v0.12.0 改造成「面向联想拯救者 Y900 13 的
    `NOTICE.md` 首行 `# SlatePort 0.1.0`、README 发布链接与说明、`SHA256SUMS-v0.2.0.txt`
    各自维护。`NOTICE.md` 标题滞后是已确认缺陷；它被打进 APK 的
    `assets/SlatePort-NOTICE.md`，修改会改变产物，应与下一次版本号一起修。
-3. **CI 不完整**：轻量工作流（JVM + 锚点审计）已实测通过，但尚无 Android SDK 构建、APK
-   结构与确定性复验的 CI。`tools/test.py` 在 dist 缺失时静默跳过 APK 结构检查，只跑 JVM；
-   传入错误目录样本时仍直接 Python traceback。
+3. **CI/测试细节待完善**：完整默认路径 CI 已实测通过（JVM、锚点审计、Android 构建、两次
+   同哈希、APK 结构）。仍待补：`tools/test.py` 在 dist 缺失时静默跳过 APK 结构检查、
+   传入错误目录样本时直接 Python traceback；CI 目前只覆盖固定 v0.12.0 默认输入，
+   上游 beta 升级合并后需为新基线与 `SLATEPORT_BETA_DIR` 路径补门禁。
 4. **覆盖缺口**：Android 侧交互（`SlateActivity`、`SlateFlow`、`SpaceGuard`、`TabletInput`、
    `ConnectivityTest` 及补丁后的 `MainActivity`/`NetworkLink`/`PanelView`/`MacDefaults`
    安装路径）主要靠人工模拟器/实机验证，缺自动化 smoke 与日志证据归档规范。
@@ -155,8 +156,9 @@ P0/P1 的本地工作。
 - [x] 增加上游锚点兼容性自检 `tools/overlay_audit.py`，对候选上游快照逐条报告匹配数。
 - [x] 增加 `.github/workflows/check.yml` 轻量 CI（JVM 单测 + 固定源码校验 + 锚点审计），
       首次运行成功（run `51803321184`）。
-- [ ] **仍待补**：Android SDK 构建、APK 结构、连续两次构建哈希一致的自动化门禁，
-      以及 `test.py` 在无 dist 时的明确提示。
+- [x] 完整默认路径 CI：Android SDK 安装、APK 构建、APK 结构与连续两次构建字节一致的
+      自动化门禁（run `51804312400` 验证，两个作业均 success）。
+- [ ] 仍待补：`test.py` 在无 dist 时的明确提示与错误样本友好报错；未来 beta 基线的 CI 门禁。
 
 ### P1 上游升级与引擎攻坚（可先本地/模拟器，真机后补齐）
 - [ ] 以 `efeddd5` / `a576161` 为候选，交给 GPT 6.3 Astra 极高模式做迁移设计与
@@ -261,6 +263,8 @@ P0/P1 的本地工作。
 | 2026-12-25 | 用户指示：GPT 兼任改进方案提出者与评审，大总管必须听取建议、保持信息对称 | 大总管 | 已写入 `AGENTS.md` 与本节 7.2.1；后续派单与复盘固化执行 |
 | 2026-12-25 22:54 | 用户补充：键盘按键不需要修复了；回读 GPT 对话全部 24 条用户消息 | 大总管 | 确认 §7.2.2 取消清单；已把纠正后的任务范围通过 Codex「排队→引导」立即送入 GPT 当前回合（移除 3 条键盘输入补丁、不新增键盘修复；其余取消项不排期；保留高级参谋建议要求） |
 | 2026-12-25 22:58 | 推送 main（`9676464..bc16833`）并验证 GitHub Actions 轻量 CI | 大总管 | 推送成功；run `51803321184` 完成且 conclusion=success，7 个步骤全部通过。GPT 已确认按更正收窄范围（稳定版保留原行为，beta 沿用上游输入监听/移除逻辑），仍在只读分析阶段，未写仓库文件 |
+| 2026-12-25 23:05 起 | P0：补齐 Android 构建与可复现 CI | 大总管 | `3ed2731` 首次尝试在第三方 `android-actions/setup-android@v3` 失败；改为使用 runner 预装 SDK 的 `sdkmanager`（`9e35cbc`）后，run `51804312400` 的 `jvm-and-overlay` 与 `build-and-reproduce` 两个作业全部 success（安装 SDK、两次构建、`cmp` 字节一致、`test.py` 结构检查、锚点审计）。已推送 |
+| 2026-12-25 23:05 | GPT 执行 TASK-001：首次 beta 构建产出 | GPT 执行中 | 工作树仅 `tools/build.py` 已修改（+41/-7）：`SLATEPORT_BETA_DIR` 本地 beta 输入开关、源码/引擎哈希与 `assets/revision.txt` 校验、beta overlay 跳过 3 条键盘补丁、beta 包名媒体会话改名、beta 必须复用现有 `local.p12`；23:05:19 产出 beta APK 36,880,926 字节。尚未提交、尚未给出最终测试/报告，大总管未验收 |
 | 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
 
 ## 8. 发布清单（下次版本照此执行）
