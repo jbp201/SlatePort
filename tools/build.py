@@ -18,7 +18,7 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
@@ -136,6 +136,87 @@ def overlay(source):
             s = sub(s, "private static void extract(Activity a, String name) {",
                     "private static void extract(Activity a, String name) {\n"
                     "        if (!SpaceGuard.canExtract(a, name)) return;")
+        if f.name == "FirmwareInstall.java":
+            s = sub(s, "            AndroidFolder.stop(device);",
+                    "            if (device == Device.MAC) MacDefaults.seed(staging);\n"
+                    "            AndroidFolder.stop(device);")
+        if f.name == "NetworkLink.java":
+            s = sub(s, "    static synchronized void start(Context context, File home) {",
+                    """    // Re-sample the active network after resume, including a missed handoff.
+    static synchronized void refreshHost(Context context, File home) {
+        if (current == null) { start(context, home); return; }
+        if (!home.equals(current.file.getParentFile())) return;
+        try {
+            Network active = current.cm.getActiveNetwork();
+            current.defaultNetwork = active;
+            if (active != null) current.capabilities.remove(active);
+            current.refreshAll();
+        } catch (RuntimeException unavailable) {
+            Log.w("SlatePort", "Network refresh unavailable");
+        }
+    }
+
+    static synchronized void start(Context context, File home) {""")
+            s = sub(s, "            defaultNetwork = network;\n            refreshAll();\n        }\n    }\n\n    @Override public void onCapabilitiesChanged",
+                    "            if (!network.equals(defaultNetwork)) return;\n            refreshAll();\n        }\n    }\n\n    @Override public void onCapabilitiesChanged")
+        if f.name == "MainActivity.java":
+            s = sub(s, "        resumed = true;\n        refreshPowerState();",
+                    """        resumed = true;
+        if (mac && Kernel.hasFirmware(this)) {
+            android.content.Context app = getApplicationContext();
+            new Thread(() -> NetworkLink.refreshHost(app, Device.MAC.home(app)), "refresh-network").start();
+        }
+        refreshPowerState();""")
+            s = sub(s, "        if (!watch && !mac) {\n            getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener",
+                    "        if (!watch) {\n            getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener")
+            s = sub(s, "        if (!watch && !mac) {\n            getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener",
+                    "        if (!watch) {\n            getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener")
+            s = sub(s, "                @Override public void onInputDeviceRemoved(int id) { inputDevicesChanged(); }",
+                    """                @Override public void onInputDeviceRemoved(int id) {
+                    if (mac) {
+                        if (macControls != null) macControls.releaseAllKeys();
+                        if (panel != null) panel.cancelTouches();
+                    }
+                    inputDevicesChanged();
+                }""")
+            s = sub(s, "    private void inputDevicesChanged() {",
+                    """    private void inputDevicesChanged() {
+        if (mac) {
+            if (macControls != null) macControls.updateHardwareKeyboard(getResources().getConfiguration());
+            return;
+        }""")
+        if f.name == "PanelView.java":
+            s = sub(s, "    private static boolean isStylus(MotionEvent e, int pointerIndex) {",
+                    """    private boolean slatePenDown;
+
+    // The Mac surface accepts an absolute pointer. Keep finger gestures and
+    // physical mouse paths separate, including while using relative touch.
+    private boolean handleMacPen(MotionEvent event) {
+        if (!mac || link == null || !showsIos() || event.getPointerCount() == 0) return false;
+        if (externalHolder != null || !isStylus(event, 0)) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelContacts(timeOf(event));
+            slatePenDown = true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL ||
+                action == MotionEvent.ACTION_HOVER_EXIT) slatePenDown = false;
+        if (action == MotionEvent.ACTION_HOVER_EXIT && mouseButtons == 0) {
+            mouseHasLast = false;
+            return true;
+        }
+        int buttons = PenButtons.mask(slatePenDown, event.getButtonState(),
+                action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_HOVER_EXIT ||
+                action == MotionEvent.ACTION_UP);
+        updateMousePointer(event, getWidth(), getHeight(), false, buttons);
+        return true;
+    }
+
+    private static boolean isStylus(MotionEvent e, int pointerIndex) {""")
+            for method in ["onHoverEvent", "onTouchEvent", "onGenericMotionEvent"]:
+                anchor = f"    public boolean {method}(MotionEvent e) {{"
+                s = sub(s, anchor, anchor + "\n        if (handleMacPen(e)) return true;")
+            s = sub(s, "    void cancelTouches() {", "    void cancelTouches() {\n        slatePenDown = false;")
         if f.suffix == ".java" and f.name in ("SetupActivity.java", "MainActivity.java"):
             s = s.replace("UpdateCheck.onLaunch(this);", "// Check updates explicitly in Settings.")
         f.write_text(s, "utf-8")
@@ -171,7 +252,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "100", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "200", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")

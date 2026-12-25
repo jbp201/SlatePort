@@ -10,10 +10,11 @@ root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
-                    "app/Catalog.java", "app/Plan.java", "tests/PlanTest.java"], check=True)
+                    "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
+                    "tests/PlanTest.java"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",
                     *sys.argv[1:]], check=True)
-apk = root / "dist/SlatePort-v0.1.0.apk"
+apk = root / "dist/SlatePort-v0.2.0.apk"
 if apk.is_file():
     with zipfile.ZipFile(apk) as z, zipfile.ZipFile(".cache/engine.apk") as orig:
         names = z.namelist()

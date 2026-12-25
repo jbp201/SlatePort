@@ -55,6 +55,28 @@ public final class PlanTest {
         reject(raw.replace("/test/","/../"));
         reject(raw.replace("_Restore.ipsw","_Extra_Restore.ipsw"));
         reject("<!DOCTYPE plist [<!ENTITY x 'test'>]>"+raw);
+        expect(PenButtons.mask(false,0,false)==0);
+        expect(PenButtons.mask(true,0,false)==1);
+        expect(PenButtons.mask(true,32,false)==2);
+        expect(PenButtons.mask(true,64,false)==4);
+        expect(PenButtons.mask(true,32,true)==0);
+        Path staging=Files.createTempDirectory("slate-test");
+        try {
+            expect(!MacDefaults.seed(staging.toFile()));
+            Path dir=Files.createDirectories(staging.resolve("Users/darwin/Library/Preferences"));
+            expect(MacDefaults.seed(staging.toFile()));
+            Path p=dir.resolve(".GlobalPreferences.plist");
+            String seed=new String(Files.readAllBytes(p),StandardCharsets.UTF_8);
+            expect(seed.contains("zh-Hans-CN") && seed.contains("zh_CN"));
+            Files.write(p,"existing settings".getBytes(StandardCharsets.UTF_8));
+            expect(!MacDefaults.seed(staging.toFile()));
+            expect("existing settings".equals(new String(Files.readAllBytes(p),StandardCharsets.UTF_8)));
+        } finally {
+            try (java.util.stream.Stream<Path> all=Files.walk(staging)) {
+                for (Path f:all.sorted(java.util.Comparator.reverseOrder()).toArray(Path[]::new))
+                    Files.deleteIfExists(f);
+            }
+        }
         if(args.length>0) {
             Catalog apple=Catalog.parse(new String(Files.readAllBytes(Paths.get(args[0])),StandardCharsets.UTF_8),mac);
             System.out.println("Apple retail catalog: "+apple.version+" ("+apple.build+")");

@@ -20,6 +20,7 @@ public final class SlateActivity extends Activity {
     private CheckBox auto;
     private boolean wide, installed, checking;
     private Catalog latest;
+    private TabletInput input;
     private long used = -1, free, received, peak;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -159,16 +160,32 @@ public final class SlateActivity extends Activity {
             body.addView(hero,-1,dp(285)); add(body,options,14);
         }
         add(all,body,16);
+        LinearLayout hardware=group(wide);
+        hardware.setBackground(shape(CARD,18));
+        hardware.setPadding(inner,dp(12),inner,dp(12));
+        TextView summary=label("",14,FG,true);
+        input=new TabletInput(this,summary);
+        if(wide) flex(hardware,summary); else add(hardware,summary,4);
+        LinearLayout tools=group(true);
+        tools.addView(action("输入设备",MINT,v->input.show()));
+        tools.addView(action("网络诊断",MINT,v->ConnectivityTest.open(this)));
+        if(wide) hardware.addView(tools); else add(hardware,tools,5);
+        add(all,hardware,16);
         add(all,label(Build.MODEL+"   /   Android "+Build.VERSION.RELEASE+"   ·   "+SpaceGuard.size(Setup.totalMemory(this))
                 +" 内存   ·   "+(wide?"平板布局":"紧凑布局"),13,MUTED,false),18);
-        add(all,label("预算为软限制。系统内仅支持本地账户，iCloud 网页可从「使用说明」打开。",12,MUTED,false),7);
+        add(all,label("新安装默认简体中文。预算为软限制。系统内仅支持本地账户，iCloud 网页可从「使用说明」打开。",12,MUTED,false),7);
         setContentView(sc);
         if (b==null && SlateFlow.unmetered(this)) checkVersion();
     }
     private View actions;
     @Override protected void onResume() {
         super.onResume();
+        input.start();
         refresh();
+    }
+    @Override protected void onPause() {
+        input.stop();
+        super.onPause();
     }
     private void refresh() {
         installed=Device.MAC.installed(this) && !DownloadService.running();
