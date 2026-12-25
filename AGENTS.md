@@ -34,9 +34,10 @@
 - **GitHub**：账号登录在 Edge 浏览器中。本机没有 `gh` CLI，也没有 `GH_TOKEN` 环境变量；
   `git push` 若无法非交互认证，就用电脑操作已登录的 Edge 完成推送、Release 或设置修改。
   不读取或导出浏览器 Cookie、密码、令牌。远端为 `https://github.com/jbp201/SlatePort.git`。
-- **设备**：当前电脑没有连接 ADB 设备。所有者会在之后把联想 Y900 13（TB522FU，Android 17）
-  接到电脑。接入前只做 JVM 测试、构建与本地 AVD 验证；接入后先 `adb devices -l` 确认，
-  再按 [docs/HANDOVER.md](docs/HANDOVER.md) 的实机清单取证。不得在无证据时声称实机通过。
+- **设备**：2026-12-25 23:32 所有者已接入联想 Y900 13（TB522FU，Android 17，serial `HA2JCVYA`，
+  物理屏 2560×3840 / density 400）。连接可能随后断开，操作前先 `adb devices -l` 确认；
+  覆盖安装用 `adb install -r`，禁止卸载。实机取证步骤与结果见 [docs/HANDOVER.md](docs/HANDOVER.md)；
+  不得在无证据时声称实机通过。
 
 ## 项目速览
 
@@ -57,7 +58,8 @@ SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于
   `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782`；上一版 v0.2.0 为
   `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3`。
   0.3.0 新增 macOS 桌面分辨率 10 档手动选择（含 Y900 13 原生 3840×2560）及运行中换档重启提示，
-  详见 `docs/releases/v0.3.0.md`；新分辨率尚未在 Y900 实机验证。
+  详见 `docs/releases/v0.3.0.md`；已在 Y900 13 实测原生 3840×2560 启动到 macOS 登录界面，并在运行中
+  验证换档重启提示（1920×1280@160 / 3840×2560@400）；其余档位实际重启、触控坐标、性能与长期稳定性待验证。
 
 ## 常用命令
 

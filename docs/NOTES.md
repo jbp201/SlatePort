@@ -103,6 +103,28 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   无旧包 MainActivity、无固件/密钥后缀）；锚点审计稳定 21/21、beta 17/17；签名证书指纹仍为
   `2f97bd38…22db0`。**beta 引擎尚未在 Y900 13 实机运行验证，也未将默认构建切换到 beta。**
 
+### 0.3.0 实机验证（2026-12-25 23:36–23:40，Y900 13 / TB522FU，Android 17）
+
+- 设备 `HA2JCVYA`，`wm size` 报告物理 2560×3840（横屏 3840×2560），density 400。电脑上原装
+  versionName 0.2.0/versionCode 200；执行 `adb install -r SlatePort-v0.3.0.apk` 成功升级到
+  0.3.0/300，`lastUpdateTime 23:36:36`，数据保留。
+- 启动页实测显示「本机环境已就绪」「已识别 触屏 · 键盘 · 触控板」；打开「桌面分辨率（macOS 画面）」
+  可见全部 10 档：原生 4K 3840×2560、3360×2240、3200×2134、2880×1920、2560×1706、2400×1600、
+  1920×1280、1600×1066、1440×960、1280×854，另有自适应档。选择原生 4K 后启动页显示
+  「原生 4K ›」「下次冷启动桌面 3840 × 2560 px」。
+- 此时 macOS 未运行：点击「启动 macOS」直接进入 MainActivity，约 30 秒后显示 macOS 登录界面
+  （Darwin 用户、Password: darwin 提示、山丘壁纸），整屏 3840×2560 无黑边，文字与指针清晰。
+  未输入任何密码或登录账户，登录由用户自行完成。
+- macOS 运行中（`ps -A` 可见多个 `libikernel.so` 进程）用 `am start -f 0x04000000 ...SlateActivity`
+  回到启动页，改选 1920×1280 后点「启动 macOS」：弹出「应用新的桌面分辨率」提示，正文
+  「新设置为 1920x1280@160，正在运行的 macOS 为 3840x2560@400」，按钮为「立即重启 / 稍后 / 取消」。
+  点「取消」后 macOS 继续运行；再把分辨率选回原生 4K，启动页显示 3840 × 2560。**未实际点击重启**，
+  因此其它档位的真实切换、重启耗时、触控坐标、性能/发热与长时间稳定性仍未验证。
+- 证据截图（research 目录，原始 3840×2560）：`v030_launcher.png`、`v030_res_dialog.png`、
+  `v030_native_selected.png`、`v030_after_launch.png`、`v030_native_boot1.png`、
+  `v030_restart_prompt.png`、`v030_native_restored.png`。测试完成后 macOS 会话仍在后台运行，启动页保留
+  原生 4K 选择；未卸载、未清除应用数据。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

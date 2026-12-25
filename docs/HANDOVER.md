@@ -92,6 +92,9 @@ SlatePort 把上游 iDroid v0.12.0 改造成「面向联想拯救者 Y900 13 的
   手写笔实物（压感/倾角不支持）、外接鼠标。ChatGPT 登录与对话由用户自行验证；键盘按键/
   功能键接管、双指滚动、文件传输、多指手势、系统组合键、App Store 登录已明确不做或不在
   本项目修复范围（见 §7.2.2）；App Store/音乐/系统 Apple 账户不可用为已知限制。
+  **0.3.0 实机追加**：TB522FU 上实测原始 3840×2560 桌面启动到 macOS 登录界面，并在 macOS 运行中
+  验证换档重启提示（详见 §7.3 任务日志 23:36–23:40）；其余档位实际重启、触控坐标、性能、发热与
+  长时间稳定性仍待验证。
 
 ## 4. 接管基线（2026-12-25 实测）
 
@@ -285,6 +288,8 @@ P0/P1 的本地工作。
 | 2026-12-25 23:21 | 用户指示：让 GPT 干完 TASK-001 后暂停，由大总管评估是否合并进主线 | 大总管 | 已向 GPT 发出恢复并收尾指令（要求保留原改动、在 upgrade/upstream-beta 本地提交、不 merge/rebase 主线、附合并冲突判断与路线图建议、汇报后暂停）。主线已到 `41e2692`（v0.3.0），其 5 个 CI run 均 success。已建隔离整合工作树 `E:\ai\21\SlatePort-integrate`（分支 `integrate/beta-into-v030`，基于 `41e2692`，已复制 `.cache`），基线 68 项测试通过；待 GPT 提交后在此做合并与双基线验证 |
 | 2026-12-25 23:29–23:35 | 用户要求：GPT 太慢，简单活大总管干、复杂活/答疑找 GPT；让 GPT 不要防御性编程、不要做太多测试，只测必要处。大总管停止 GPT 并接手完成 TASK-001 收尾、验收与合并决策 | 大总管 | GPT 被停止前已进一步编辑 `tools/build.py`：增加 beta 版本常量/日志、`slate_notice()` 本地 beta 许可证归属、更多 beta 品牌替换，并发现 beta 的 `MacDesktop.resolveLocalGeometry` 改为五参 `portrait` 重载（主线 21 锚点在 beta 17 处匹配）。大总管基于其工作树三方合并到 v0.3.0：beta 专用五参几何补丁 + 原输入补丁仅稳定版保留；`tools/test.py` 按 `SLATEPORT_BETA_DIR` 选择 beta 引擎并校验 `revision.txt`/local beta NOTICE；`overlay_audit.py` 支持 `--variant stable\|beta` 并正确区分条件分支。验证：默认稳定版重构建 SHA-256 = v0.3.0 发布值 `97354b94…3782`；beta 构建两次同哈希 `52eab3bd45921e88f5cb5e71b717d41bbb1ed617014b6e7ececa37d0a3f60e32`；68 项 JVM 测试两种路径均通过；稳定锚点 21/21、beta 锚点 17/17；beta APK 108 条目、revision=`efeddd5…`、NOTICE 为 `# SlatePort 0.3.0 (local beta)`、14 个原生库全部等于 `research/beta.apk`、签名指纹不变、旧包 MainActivity 不存在。**结论：并入主线（提交 `a94f7a7`，opt-in 本地实验基线，不替换默认 v0.12.0 引擎、不发布 beta 版本）**；beta 未在真机运行验证 |
 | 2026-12-25 23:32 | 用户接入平板 | 大总管 | `adb devices -l` 识别 `HA2JCVYA`：`TB522FU`（product/device/model），Android 17，`wm size` Physical 2560×3840（横屏即 3840×2560），density 400；已装 `io.github.jbp201.slateport` versionName 0.2.0/versionCode 200，首次安装 15:58 |
+| 2026-12-25 23:36–23:40 | v0.3.0 实机验证（Y900 13） | 大总管 | `adb install -r dist\SlatePort-v0.3.0.apk` 成功：versionName 0.3.0/versionCode 300，lastUpdate 23:36:36，保留原数据。启动页显示「本机环境已就绪」「已识别 触屏·键盘·触控板」；分辨率对话框显示全部 10 档且尺寸与设计一致（3840×2560 原生 4K 至 1280×854），选中「原生 4K」后启动页显示「下次冷启动桌面 3840 × 2560 px」。点击「启动 macOS」直接进入 MainActivity，约 30s 后 macOS 登录界面以 3840×2560 全屏显示（Darwin 登录页；未输入密码，登录留给用户）。macOS 运行期间（`libikernel.so` 进程存活）用 CLEAR_TOP 回到启动页改选 1920×1280 再点启动：弹出「应用新的桌面分辨率」对话框，原文为「新设置为 1920x1280@160，正在运行的 macOS 为 3840x2560@400」并含「立即重启 / 稍后 / 取消」；点击「取消」后 macOS 保持运行，再把选择恢复为「原生 4K」，启动页显示 3840×2560。证据：`research\v030_launcher.png`、`v030_res_dialog.png`、`v030_native_selected.png`、`v030_native_boot1.png`、`v030_restart_prompt.png`、`v030_native_restored.png`（均 3840×2560 实机截图）。未执行实际重启换档、未登录 macOS、未测其它档位/触控坐标/长时间性能发热；结论仅覆盖原生 4K 启动与换档提示 |
+| 2026-12-25 23:35 | TASK-001 收尾、验收并合并进主线 | 大总管 | 整合提交 `a94f7a7`（代码）、`918d466`（文档/efficiency），经 rebase 后 `main` 快进合并，当前本地 main 含 v0.3.0 + beta 基线；待推送 origin 并观察 CI。`upgrade/upstream-beta` 与 `integrate/beta-into-v030` 分支保留；beta 引擎未真机运行、未公开分发 |
 | 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
 
 ## 8. 发布清单（下次版本照此执行）
