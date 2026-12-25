@@ -32,3 +32,40 @@ jobs:
 
       - name: Overlay anchor and JNI bridge audit
         run: python tools/overlay_audit.py .cache/source.zip
+
+  build-and-reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build tools
+        run: sdkmanager --install "platforms;android-37.0" "build-tools;36.1.0"
+
+      - name: Build APK with pinned inputs
+        run: python tools/build.py
+
+      - name: Save first build and print its hash
+        run: |
+          cp dist/SlatePort-v*.apk /tmp/slateport-first.apk
+          sha256sum /tmp/slateport-first.apk
+
+      - name: Build again from the same inputs
+        run: python tools/build.py
+
+      - name: Verify reproducible APK, structure and overlay
+        run: |
+          sha256sum dist/SlatePort-v*.apk
+          cmp /tmp/slateport-first.apk dist/SlatePort-v*.apk
+          python tools/test.py
+          python tools/overlay_audit.py .cache/source.zip
