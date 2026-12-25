@@ -32,8 +32,6 @@ SlatePort 的入口为 `io.github.jbp201.slateport.SlateActivity`。它负责存
 
 已观察到从终端删除测试文件后，已打开的 Finder 窗口未立即刷新。初次启动可能先显示黑屏和指针。此记录仅覆盖一台设备和一次安装，未验证系统级账号、第三方软件兼容性、长期稳定性、完整关机后的重复启动和系统升级。测试软件包的签名、哈希及来源见 [v0.1.0 发布页](https://github.com/jbp201/SlatePort/releases/tag/v0.1.0)。
 
-## 存储和权限
-
 ### 0.2.0 追加验证
 
 在 TB522FU 上从 0.1.0 覆盖升级，已安装的系统保留并再次启动，中文偏好在重新登录后保持。已验证访达、日历、终端和系统设置的中文界面。登录窗口和部分文件夹名仍可能显示英文。新安装的偏好初始化以合成目录测试，未重新安装整套固件。
@@ -42,7 +40,28 @@ SlatePort 的入口为 `io.github.jbp201.slateport.SlateActivity`。它负责存
 
 本次实测中 Apple 网站和公开商店网页能从来宾终端访问。安卓侧三个测试站点均能返回 HTTP 状态，但来宾访问 GitHub 的连接曾超时。App Store 和音乐仍显示连接失败。普通网络可达不代表 Apple 服务已通过认证。账户问题见 [上游 #2377](https://github.com/tiann/iDroid/issues/2377)，应用网络差异见 [上游 #210](https://github.com/tiann/iDroid/issues/210)。未修改系统 DNS、证书、账号或设备身份。
 
-### 容量与文件
+## ChatGPT Mac 版
+
+在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。
+
+| ChatGPT 版本 | 实机结果 |
+| --- | --- |
+| 1.2026.183 | 启动后进程退出，直接运行主程序时终端报告 `trace trap`。具体触发原因待确认。 |
+| 26.1218.51550（48034） | 从应用程序目录打开后显示登录页。退出客户端，再通过应用名打开，也能显示登录页。 |
+
+### 安装与核对
+
+1. 获取 OpenAI 发布的 Apple Silicon 安装包。本次测试使用 [OpenAI CDN 上的 26.1218.51550 ZIP](https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1218.51550.zip)。[官方下载说明](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app)和 [Homebrew 版本索引](https://formulae.brew.sh/api/cask/chatgpt.json)会随版本更新。
+2. 把 ZIP 放入 Mac 用户的下载目录。可在安卓文件管理器中选择 SlatePort 提供的 Mac 下载目录。以下示例假定文件名为 `ChatGPT-48034.zip`。在 Mac 终端运行 `shasum -a 256 ~/Downloads/ChatGPT-48034.zip`。本次构建的文件大小为 746,947,955 字节，SHA-256 为 `c8dac12ed4fc2bfb8cb8c4cffde6069229f1a1e70ec3d6f550afd621dc13299b`。其他版本需匹配各自的校验值。
+3. 使用空目录解包，保留框架的符号链接和可执行权限。示例命令为 `ditto -x -k ~/Downloads/ChatGPT-48034.zip ~/Downloads/SlatePort-ChatGPT-48034`。
+4. 退出旧客户端。如已安装旧版，先将其移出「应用程序」并留作备份。本次测试将旧应用保存在 `~/Downloads/ChatGPT-1.2026.183-backup.app`。将解包得到的 `ChatGPT.app` 移到 `/Applications`，再从访达打开。
+5. 用 `file /Applications/ChatGPT.app/Contents/MacOS/ChatGPT` 核对主程序架构，用 `defaults read /Applications/ChatGPT.app/Contents/Info CFBundleVersion` 核对构建号。此版本的应用标识为 `com.openai.codex`，显示名称为 ChatGPT。
+
+### 验证边界
+
+本次验证覆盖启动和重新打开。点击登录后客户端会调用浏览器，服务可用性取决于设备当前网络和[支持的国家和地区](https://help.openai.com/en/articles/7947663-chatgpt-supported-countries)。尚未验证账户登录、发送消息和长时间运行。此客户端单独安装，SlatePort 的 APK 不含 ChatGPT。
+
+## 存储和权限
 
 空间预算使用应用 UID 的数据占用量，配合所在卷的剩余空间。Android 可能延迟更新统计。未测出用量时停止新下载。DMG 导入要求可用余量至少是文件的两倍，该估算不保证解包成功。公共下载目录的完整镜像单独计费和占用空间，应用不会自动安装它。
 

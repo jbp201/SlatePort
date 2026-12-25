@@ -4,7 +4,7 @@
 
 **当前适配 macOS 27.2.1（26B131）**。应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
 
-**实机记录**　Y900 13（TB522FU，Android 17）已完成下载安装和本地登录，打开了 Finder、终端、计算器和 Safari。完整测试范围和已知问题见[验证记录](docs/NOTES.md#y900-13-实机记录)。其他设备及第三方软件仍需分别验证。
+**实机记录**　Y900 13（TB522FU，Android 17）已完成下载安装和本地登录，打开了 Finder、终端、计算器和 Safari。SlatePort 0.2.0 下的 ChatGPT Mac 版 26.1218.51550（ARM64）两次启动均显示登录页。登录和对话功能仍待验证。详见[实机记录](docs/NOTES.md#y900-13-实机记录)和 [ChatGPT 安装说明](docs/NOTES.md#chatgpt-mac-版)。
 
 ![SlatePort 在 Android 测试模拟器中的横屏界面，展示空间不足时的提示](docs/tablet.png)
 
