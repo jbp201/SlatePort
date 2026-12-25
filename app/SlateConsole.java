@@ -3,11 +3,32 @@ package io.github.jbp201.slateport;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -15,47 +36,307 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-/** SlatePort control console: reachable from the macOS overlay bar and the launcher. */
-final class SlateConsole {
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+import static io.github.jbp201.slateport.SlateActivity.BG;
+import static io.github.jbp201.slateport.SlateActivity.CARD;
+import static io.github.jbp201.slateport.SlateActivity.FG;
+import static io.github.jbp201.slateport.SlateActivity.INK;
+import static io.github.jbp201.slateport.SlateActivity.MINT;
+import static io.github.jbp201.slateport.SlateActivity.MUTED;
+import static io.github.jbp201.slateport.SlateActivity.PEACH;
+
+/** One modal surface shared by the launcher and the macOS overlay. */
+final class SlateConsole extends Dialog {
     private static final String PERF_P_CORES = "WindowServer,WindowManager,Finder";
-    private SlateConsole() {}
+    private static final int LINE = 0x19ffffff;
+    private static final int GREEN_SURFACE = 0xff193b39;
+    private static final int PEACH_SURFACE = 0xff352c2a;
+    private final Activity host;
+    private final int inset;
+    private final LinearLayout header;
+    private final LinearLayout body;
+    private final ScrollView scroll;
+    private boolean childPage;
 
     interface Action { void run(); }
 
-    static void show(final Activity a) {
-        if (a.isFinishing() || a.isDestroyed()) return;
-        String[] items = {
-            "返回 SlatePort 启动页",
-            "打开应用设置",
-            "性能与资源（CPU / GPU / 内存）",
-            "重启 macOS",
-            "关闭 macOS",
-            "检查更新"
+    static void show(Activity a) {
+        if (!a.isFinishing() && !a.isDestroyed()) new SlateConsole(a).show();
+    }
+
+    private SlateConsole(Activity activity) {
+        super(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
+        host = activity;
+        inset = dp(activity.getResources().getConfiguration().screenWidthDp < 480 ? 16 : 24);
+        Window window = getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setDimAmount(0.56f);
+        setCanceledOnTouchOutside(true);
+
+        // Limit the sheet, not the text. A short window scrolls below the fixed header.
+        LinearLayout sheet = new LinearLayout(getContext()) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = Math.min(dp(548), MeasureSpec.getSize(widthSpec) - dp(32));
+                int height = MeasureSpec.getSize(heightSpec) - dp(32);
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
         };
-        new AlertDialog.Builder(a).setTitle("SlatePort 控制台")
-            .setItems(items, (d, which) -> {
-                switch (which) {
-                    case 0: openLauncher(a); break;
-                    case 1: a.startActivity(new Intent(a, SettingsActivity.class)); break;
-                    case 2: performance(a); break;
-                    case 3: confirm(a, "重启 macOS", "将结束当前 macOS 会话并重新启动。未保存的文档可能丢失。", () -> restart(a)); break;
-                    case 4: confirm(a, "关闭 macOS", "将结束 macOS 会话并关闭应用任务，释放其占用的内存。未保存的文档可能丢失；之后可从 SlatePort 启动页重新启动。", () -> stop(a)); break;
-                    case 5: SlateUpdater.check(a, true); break;
-                    default: break;
-                }
-            }).setNegativeButton("关闭", null).show();
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable surface = shape(BG, 24);
+        surface.setStroke(dp(1), LINE);
+        sheet.setBackground(surface);
+        sheet.setClipToOutline(true);
+        header = row();
+        header.setPadding(inset - dp(6), dp(12), inset - dp(6), dp(12));
+        sheet.addView(header, MATCH_PARENT, WRAP_CONTENT);
+        scroll = new ScrollView(getContext());
+        body = column();
+        body.setPadding(inset, 0, inset, inset);
+        scroll.addView(body, MATCH_PARENT, WRAP_CONTENT);
+        sheet.addView(scroll, MATCH_PARENT, WRAP_CONTENT);
+
+        FrameLayout backdrop = new FrameLayout(getContext());
+        backdrop.setOnClickListener(v -> cancel());
+        backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        sheet.setClickable(true);
+        backdrop.addView(sheet, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+        setContentView(backdrop);
+        window.setLayout(MATCH_PARENT, MATCH_PARENT);
+        mainPage();
+    }
+
+    @Override public void onBackPressed() {
+        if (childPage) mainPage();
+        else super.onBackPressed();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * host.getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout column() {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        return box;
+    }
+
+    private LinearLayout row() {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        return box;
+    }
+
+    private void add(View child, int gap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        params.topMargin = dp(gap);
+        body.addView(child, params);
+    }
+
+    private void flex(LinearLayout group, View child) {
+        group.addView(child, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radius));
+        return bg;
+    }
+
+    private TextView label(String value, int sp, int color) {
+        TextView text = new TextView(getContext());
+        text.setText(value);
+        text.setTextSize(sp);
+        text.setTextColor(color);
+        text.setIncludeFontPadding(false);
+        text.setLineSpacing(dp(3), 1);
+        text.setTypeface(Typeface.create(sp >= 16 ? "sans-serif-medium" : "sans-serif", 0));
+        return text;
+    }
+
+    private void actionable(View view, String description, int radius, Action action) {
+        view.setFocusable(true);
+        view.setContentDescription(description);
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf(0x388ae1c4),
+                null, shape(Color.WHITE, radius)));
+        view.setOnClickListener(v -> action.run());
+    }
+
+    private ImageView icon(int drawable, int tint) {
+        ImageView image = new ImageView(getContext());
+        image.setImageResource(drawable);
+        image.setColorFilter(tint);
+        return image;
+    }
+
+    private void page(String title, boolean child) {
+        childPage = child;
+        setTitle(title);
+        header.removeAllViews();
+        body.removeAllViews();
+        scroll.scrollTo(0, 0);
+        ImageView lead = new ImageView(getContext());
+        if (child) {
+            lead.setImageResource(R.drawable.ic_ui_back);
+            lead.setColorFilter(MINT);
+            lead.setPadding(dp(12),dp(12),dp(12),dp(12));
+            actionable(lead, "返回控制台", 24, this::mainPage);
+        } else {
+            lead.setImageResource(R.drawable.ic_launcher_foreground);
+        }
+        header.addView(lead, dp(48), dp(48));
+        TextView heading = label(title, 21, FG);
+        heading.setPadding(dp(4),0,dp(4),0);
+        flex(header, heading);
+
+        ImageView close = new ImageView(getContext());
+        Path cross = new Path();
+        cross.moveTo(6,6); cross.lineTo(18,18);
+        cross.moveTo(6,18); cross.lineTo(18,6);
+        close.setImageDrawable(stroke(cross, MUTED));
+        close.setPadding(dp(13),dp(13),dp(13),dp(13));
+        close.setBackground(shape(CARD, 24));
+        actionable(close, "关闭控制台", 24, this::dismiss);
+        header.addView(close, dp(48), dp(48));
+    }
+
+    private ShapeDrawable stroke(Path path, int color) {
+        ShapeDrawable drawable = new ShapeDrawable(new PathShape(path, 24, 24));
+        Paint pen = drawable.getPaint();
+        pen.setColor(color);
+        pen.setStyle(Paint.Style.STROKE);
+        pen.setStrokeWidth(2);
+        pen.setStrokeCap(Paint.Cap.ROUND);
+        pen.setStrokeJoin(Paint.Join.ROUND);
+        return drawable;
+    }
+
+    private LinearLayout card(int gap) {
+        LinearLayout card = column();
+        card.setBackground(shape(CARD, 20));
+        card.setClipToOutline(true);
+        add(card, gap);
+        return card;
+    }
+
+    private void divider(LinearLayout card, int left) {
+        View rule = new View(getContext());
+        rule.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, 1);
+        params.setMargins(dp(left),0,dp(18),0);
+        card.addView(rule, params);
+    }
+
+    private void leave(Action action) {
+        dismiss();
+        action.run();
+    }
+
+    private void mainPage() {
+        page("SlatePort 控制台", false);
+        FrameLayout feature = new FrameLayout(getContext());
+        feature.setBackground(shape(CARD, 20));
+        feature.setClipToOutline(true);
+        feature.addView(new CoastView(host), new FrameLayout.LayoutParams(dp(224), MATCH_PARENT, Gravity.END));
+        View fade = new View(getContext());
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{CARD, 0xe614242d, 0x0014242d}));
+        feature.addView(fade, new FrameLayout.LayoutParams(dp(224), MATCH_PARENT, Gravity.END));
+
+        LinearLayout info = column();
+        info.setMinimumHeight(dp(112));
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setPadding(dp(20),dp(18),dp(16),dp(18));
+        LinearLayout link = row();
+        link.addView(label("性能与资源", 19, FG));
+        link.addView(icon(R.drawable.ic_ui_chevron, MINT), dp(22), dp(22));
+        info.addView(link);
+        TextView summary = label("内存、图形与 CPU 调度", 14, MUTED);
+        summary.setPadding(0,dp(8),0,0);
+        info.addView(summary);
+        feature.addView(info, MATCH_PARENT, WRAP_CONTENT);
+        actionable(feature, "性能与资源", 20, this::performance);
+        add(feature, 0);
+
+        LinearLayout menu = card(14);
+        Path home = new Path();
+        home.moveTo(3,10); home.lineTo(12,3); home.lineTo(21,10);
+        home.lineTo(21,20); home.lineTo(15,20); home.lineTo(15,14);
+        home.lineTo(9,14); home.lineTo(9,20); home.lineTo(3,20); home.close();
+        ImageView homeIcon = new ImageView(getContext());
+        homeIcon.setImageDrawable(stroke(home, MINT));
+        navigation(menu, homeIcon, "返回启动页", () -> openLauncher(host));
+        navigation(menu, icon(R.drawable.ic_ui_home_controls, MINT), "应用设置",
+                () -> host.startActivity(new Intent(host, SettingsActivity.class)));
+        navigation(menu, icon(R.drawable.ic_ui_home_update, MINT), "检查更新",
+                () -> SlateUpdater.check(host, true));
+
+        LinearLayout session = row();
+        Path restartArc = new Path();
+        restartArc.addArc(4,4,20,20,-145,290);
+        restartArc.moveTo(5.5f,3); restartArc.lineTo(5.5f,8); restartArc.lineTo(10.5f,8);
+        ImageView restartIcon = new ImageView(getContext());
+        restartIcon.setImageDrawable(stroke(restartArc, MINT));
+        flex(session, button("重启 macOS", restartIcon, GREEN_SURFACE, MINT,
+                () -> confirm("重启 macOS", "重启将结束当前会话，未保存的文档可能丢失。", "重启", MINT, () -> restart(host))));
+        session.addView(new View(getContext()), dp(12), 1);
+        flex(session, button("关闭 macOS", icon(R.drawable.ic_ui_home_vm, PEACH), PEACH_SURFACE, PEACH,
+                () -> confirm("关闭 macOS", "关闭将结束会话并释放内存，未保存的文档可能丢失。之后可从启动页重新启动。", "关闭", PEACH, () -> stop(host))));
+        add(session, 18);
+    }
+
+    private void navigation(LinearLayout menu, ImageView icon, String title, Action action) {
+        if (menu.getChildCount() > 0) divider(menu, 54);
+        LinearLayout item = row();
+        item.setMinimumHeight(dp(60));
+        item.setPadding(dp(18),dp(12),dp(14),dp(12));
+        item.addView(icon, dp(23), dp(23));
+        TextView text = label(title,16,FG);
+        text.setPadding(dp(13),0,dp(8),0);
+        flex(item, text);
+        item.addView(icon(R.drawable.ic_ui_chevron, MUTED), dp(20), dp(20));
+        actionable(item, title, 0, () -> leave(action));
+        menu.addView(item, MATCH_PARENT, WRAP_CONTENT);
+    }
+
+    private LinearLayout button(String title, ImageView image, int bg, int color, Action action) {
+        LinearLayout button = row();
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(shape(bg,16));
+        button.setMinimumHeight(dp(54));
+        button.setPadding(dp(8),dp(10),dp(8),dp(10));
+        if (image != null && host.getResources().getConfiguration().screenWidthDp >= 360) {
+            button.addView(image, dp(22), dp(22));
+        }
+        TextView name = label(title,15,color);
+        name.setPadding(image == null ? 0 : dp(6),0,0,0);
+        name.setGravity(Gravity.CENTER);
+        button.addView(name);
+        actionable(button, title,16,action);
+        return button;
+    }
+
+    private void confirm(String title, String message, String verb, int accent, Action action) {
+        page(title, true);
+        TextView warning = label(message,16,FG);
+        warning.setPadding(dp(6),dp(4),dp(6),dp(10));
+        add(warning,0);
+        LinearLayout buttons = row();
+        flex(buttons, button("取消", null, CARD, FG, this::mainPage));
+        buttons.addView(new View(getContext()), dp(12), 1);
+        flex(buttons, button("确认" + verb, null, accent, INK, () -> leave(action)));
+        add(buttons,16);
     }
 
     static void openLauncher(Activity a) {
         a.startActivity(new Intent(a, SlateActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-    }
-
-    private static void confirm(Activity a, String title, String message, Action action) {
-        new AlertDialog.Builder(a).setTitle(title).setMessage(message)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确定", (d, w) -> action.run()).show();
     }
 
     private static void restart(final Activity a) {
@@ -73,7 +354,6 @@ final class SlateConsole {
     }
 
     private static void stop(final Activity a) {
-        final Context app = a.getApplicationContext();
         Toast.makeText(a, "正在关闭 macOS…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Kernel.shutdownAll();
@@ -119,78 +399,159 @@ final class SlateConsole {
                 if (value != null) lines.add(value);
             }
             Files.write(f.toPath(), lines, StandardCharsets.UTF_8);
-            Toast.makeText(a, "已保存；重启 macOS 后生效。", Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, "已保存，重启 macOS 后生效。", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(a, "无法写入 ikernel.args", Toast.LENGTH_LONG).show();
         }
     }
 
-    private static void performance(final Activity a) {
-        ActivityManager am = (ActivityManager) a.getSystemService(Context.ACTIVITY_SERVICE);
-        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-        if (am != null) am.getMemoryInfo(mi);
-        final Gpu.RefreshMode refresh = Gpu.RefreshMode.current(a);
-        final Gpu.DriverMode driver = Gpu.DriverMode.current(a);
-        final boolean overlay = PerformanceOverlay.enabled(a);
-        File args = argsFile(a);
-        final boolean pCore = hasLine(args, "--p-cores");
-        final boolean home = hasLine(args, "--home-cores");
-        String message = "内存：默认动态共享 Android 全部可用内存，不设固定上限，由系统低内存管理按需回收。\n"
-            + "当前可用 " + size(mi.availMem) + " / 总内存 " + size(mi.totalMem)
-            + "（低内存阈值 " + size(mi.threshold) + "）\n\n"
-            + "刷新率：" + a.getString(refresh.label) + "（自动 = 不设上限，按屏幕支持的最高刷新率）\n"
-            + "GPU 驱动：" + a.getString(driver.label) + "（自动会选择可用驱动）\n"
-            + "性能浮层：" + (overlay ? "开" : "关") + "\n"
-            + "CPU：" + (pCore ? "已开启 --p-cores " + PERF_P_CORES : "默认调度（不限制核心，所有核心可用）")
-            + "；--home-cores " + (home ? "开" : "关") + "\n\n"
-            + "刷新率、GPU 驱动、CPU 选项在重启 macOS 后生效；内存与 GPU 显存由系统动态分配。";
-        int pad = Math.round(24 * a.getResources().getDisplayMetrics().density);
-        android.widget.LinearLayout box = new android.widget.LinearLayout(a);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.setPadding(pad, pad / 3, pad, 0);
-        android.widget.TextView text = new android.widget.TextView(a);
-        text.setText(message); text.setTextSize(14); text.setLineSpacing(0f, 1.25f);
-        box.addView(text);
-        final AlertDialog[] holder = new AlertDialog[1];
-        String[] labels = {
-            "切换刷新率（当前 " + a.getString(refresh.label) + "）",
-            "切换 GPU 驱动（当前 " + a.getString(driver.label) + "）",
-            (overlay ? "关闭" : "开启") + "性能浮层",
-            (pCore ? "关闭" : "开启") + " CPU 性能核心优先（" + PERF_P_CORES + "）",
-            (home ? "关闭" : "开启") + "主屏响应急速调度（--home-cores）"
+    private void performance() {
+        page("性能与资源", true);
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        host.getSystemService(ActivityManager.class).getMemoryInfo(memory);
+        memoryCard(memory);
+
+        section("图形与显示");
+        LinearLayout display = card(8);
+        cycle(display, "刷新率", "自动模式使用屏幕最高刷新率", () -> {
+            Gpu.RefreshMode current = Gpu.RefreshMode.current(host);
+            return current.hz == 0 ? "自动" : current.hz + " Hz";
+        }, () -> {
+            Gpu.RefreshMode[] modes = Gpu.RefreshMode.values();
+            modes[(Gpu.RefreshMode.current(host).ordinal() + 1) % modes.length].save(host);
+        });
+        divider(display, 18);
+        cycle(display, "GPU 驱动", "自动模式选择可用驱动", () -> {
+            Gpu.DriverMode current = Gpu.DriverMode.current(host);
+            switch (current) {
+                case AUTO: return "自动";
+                case SYSTEM: return "系统驱动";
+                default: return host.getString(current.label);
+            }
+        }, () -> {
+            Gpu.DriverMode[] drivers = Gpu.DriverMode.values();
+            drivers[(Gpu.DriverMode.current(host).ordinal() + 1) % drivers.length].save(host);
+        });
+        divider(display, 18);
+        toggle(display, "性能浮层", null, () -> PerformanceOverlay.enabled(host),
+                on -> PerformanceOverlay.setEnabled(host, on));
+
+        section("CPU 调度");
+        LinearLayout cpu = card(8);
+        File args = argsFile(host);
+        toggle(cpu, "性能核心优先", "--p-cores  ·  WindowServer、WindowManager、Finder",
+                () -> hasLine(args, "--p-cores"), on -> setArg(host, "--p-cores", PERF_P_CORES, on));
+        divider(cpu, 18);
+        toggle(cpu, "主屏快速调度", "--home-cores",
+                () -> hasLine(args, "--home-cores"), on -> setArg(host, "--home-cores", null, on));
+        TextView note = label("刷新率、GPU 驱动和 CPU 调度更改将在重启 macOS 后生效。",13,MUTED);
+        note.setPadding(dp(4),0,dp(4),0);
+        add(note,14);
+    }
+
+    private void section(String title) {
+        TextView section = label(title,14,MUTED);
+        section.setPadding(dp(4),0,0,0);
+        add(section,18);
+    }
+
+    private void memoryCard(ActivityManager.MemoryInfo memory) {
+        LinearLayout card = card(0);
+        int pad = dp(18);
+        card.setPadding(pad,pad,pad,pad);
+        LinearLayout title = row();
+        flex(title,label("可用内存",16,FG));
+        title.addView(label("共 " + size(memory.totalMem),14,MUTED));
+        card.addView(title);
+        TextView available = label(size(memory.availMem),28, memory.lowMemory ? PEACH : MINT);
+        available.setPadding(0,dp(6),0,dp(10));
+        card.addView(available);
+        View meter = new View(getContext()) {
+            private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                float h = getHeight();
+                float scale = getWidth() / (float) memory.totalMem;
+                pen.setColor(0xff2b424c);
+                canvas.drawRoundRect(0,0,getWidth(),h,h/2,h/2,pen);
+                pen.setColor(memory.lowMemory ? PEACH : MINT);
+                canvas.drawRoundRect(0,0,memory.availMem * scale,h,h/2,h/2,pen);
+                pen.setColor(PEACH);
+                float marker = memory.threshold * scale;
+                canvas.drawRect(marker - dp(1),0,marker + dp(1),h,pen);
+            }
         };
-        for (int i = 0; i < labels.length; i++) {
-            final int which = i;
-            android.widget.Button b = new android.widget.Button(a);
-            b.setText(labels[i]); b.setAllCaps(false);
-            b.setOnClickListener(v -> {
-                if (holder[0] != null) holder[0].dismiss();
-                switch (which) {
-                    case 0: {
-                        Gpu.RefreshMode[] all = Gpu.RefreshMode.values();
-                        all[(refresh.ordinal() + 1) % all.length].save(a);
-                        Toast.makeText(a, "刷新率设置已保存；重启 macOS 后生效。", Toast.LENGTH_SHORT).show();
-                        break;
-                    }
-                    case 1: {
-                        Gpu.DriverMode[] all = Gpu.DriverMode.values();
-                        all[(driver.ordinal() + 1) % all.length].save(a);
-                        Toast.makeText(a, "GPU 驱动设置已保存；重启 macOS 后生效。", Toast.LENGTH_SHORT).show();
-                        break;
-                    }
-                    case 2: PerformanceOverlay.setEnabled(a, !overlay); break;
-                    case 3: setArg(a, "--p-cores", PERF_P_CORES, !pCore); break;
-                    case 4: setArg(a, "--home-cores", null, !home); break;
-                    default: break;
-                }
-                performance(a);
-            });
-            box.addView(b);
+        card.addView(meter, MATCH_PARENT, dp(8));
+        TextView limit = label("低内存阈值 " + size(memory.threshold),13,PEACH);
+        limit.setPadding(0,dp(10),0,dp(5));
+        card.addView(limit);
+        card.addView(label("内存与显存由 Android 动态分配，macOS 按需共享可用内存。",13,MUTED));
+    }
+
+    private LinearLayout controlRow(LinearLayout card, String title, String detail) {
+        LinearLayout item = row();
+        item.setMinimumHeight(dp(58));
+        item.setPadding(dp(18),dp(12),dp(18),dp(12));
+        LinearLayout words = column();
+        words.setPadding(0,0,dp(10),0);
+        words.addView(label(title,16,FG));
+        if (detail != null) {
+            TextView caption = label(detail,13,MUTED);
+            caption.setPadding(0,dp(4),0,0);
+            words.addView(caption);
         }
-        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
-        scroll.addView(box);
-        holder[0] = new AlertDialog.Builder(a).setTitle("性能与资源").setView(scroll)
-            .setNegativeButton("关闭", null).create();
-        holder[0].show();
+        flex(item,words);
+        card.addView(item, MATCH_PARENT, WRAP_CONTENT);
+        return item;
+    }
+
+    private void cycle(LinearLayout card, String title, String detail,
+                       Supplier<String> current, Action next) {
+        LinearLayout item = controlRow(card,title,detail);
+        TextView value = label(current.get(),14,MINT);
+        value.setBackground(shape(GREEN_SURFACE,12));
+        value.setPadding(dp(12),dp(8),dp(12),dp(8));
+        value.setGravity(Gravity.CENTER);
+        value.setMaxWidth(dp(128));
+        Path arrows = new Path();
+        arrows.moveTo(4,8); arrows.lineTo(20,8); arrows.lineTo(16,4);
+        arrows.moveTo(20,16); arrows.lineTo(4,16); arrows.lineTo(8,20);
+        ShapeDrawable glyph = stroke(arrows,MINT);
+        glyph.setBounds(0,0,dp(17),dp(17));
+        value.setCompoundDrawables(null,null,glyph,null);
+        value.setCompoundDrawablePadding(dp(6));
+        item.addView(value);
+        actionable(item, "切换" + title + "，当前" + value.getText(), 0, () -> {
+            next.run();
+            value.setText(current.get());
+            item.setContentDescription("切换" + title + "，当前" + value.getText());
+            Toast.makeText(host,title + "已保存，重启 macOS 后生效。", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void toggle(LinearLayout card, String title, String detail,
+                        BooleanSupplier current, Consumer<Boolean> save) {
+        LinearLayout item = controlRow(card,title,detail);
+        Switch control = new Switch(getContext());
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        control.setThumbTintList(new ColorStateList(states,new int[]{MINT,MUTED}));
+        control.setTrackTintList(new ColorStateList(states,new int[]{0xff337966,0xff38505a}));
+        control.setChecked(current.getAsBoolean());
+        control.setFocusable(false);
+        control.setClickable(false);
+        control.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        item.addView(control);
+        String description = detail == null ? title : title + "，" + detail;
+        actionable(item, description, 0, () -> {
+            save.accept(!control.isChecked());
+            control.setChecked(current.getAsBoolean());
+        });
+        item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view,info);
+                info.setClassName(Switch.class.getName());
+                info.setCheckable(true);
+                info.setChecked(control.isChecked());
+            }
+        });
     }
 }
