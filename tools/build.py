@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build SlatePort from pinned Android sources and the matching upstream runtime."""
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / ".cache"
+WORK = ROOT / "build"
+DIST = ROOT / "dist"
+PKG = "io.github.jbp201.slateport"
+UP = "dev.idroid.panel"
+REPO = "jbp201/SlatePort"
+NAME = "SlatePort"
+VERSION = "0.1.0"
+SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
+          "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
+ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
+          "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8")
+
+
+def check(path, digest):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError("SHA-256 mismatch: " + str(path))
+
+
+def fetch(name, spec):
+    url, digest = spec
+    target = CACHE / name
+    if not target.exists():
+        tmp = target.with_suffix(".tmp")
+        print("Fetching", url, flush=True)
+        with urllib.request.urlopen(url, timeout=180) as src, tmp.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+        check(tmp, digest)
+        tmp.replace(target)
+    check(target, digest)
+    return target
+
+
+def sub(s, old, new):
+    if s.count(old) != 1:
+        raise ValueError("Unexpected upstream source: " + old[:60])
+    return s.replace(old, new)
+
+
+def bridge(f, package):
+    # Keep the native ABI of the unchanged upstream .so. Only these declaration-only
+    # classes and two callbacks use its JNI names. Android identity is always PKG.
+    methods = []
+    def wrap(m):
+        ret, name, args = m.groups()
+        methods.append(f"    public static native {ret} {name}({args});")
+        call = ", ".join(p.split()[-1] for p in args.split(",") if p.strip())
+        prefix = "" if ret == "void" else "return "
+        return f"static {ret} {name}({args}) {{ {prefix}{UP}.{f.stem}.{name}({call}); }}"
+    text = re.sub(r"static native (\w+) (\w+)\(([^;]+?|)\);", wrap, f.read_text("utf-8"))
+    if not methods:
+        raise ValueError(f"missing JNI declarations in {f}")
+    if f.stem == "DisplayLink":
+        text = sub(text, "final class DisplayLink {", "public final class DisplayLink {")
+        for name in ("onLayerShown", "onFrameSize"):
+            text = sub(text, "private static void " + name, "public static void " + name)
+            methods.append(f"    public static void {name}() {{ {PKG}.DisplayLink.{name}(); }}")
+    f.write_text(text, "utf-8")
+    java = ("// SPDX-License-Identifier: GPL-3.0-or-later\npackage " + UP
+            + ";\nimport android.view.*;\nimport java.nio.ByteBuffer;\npublic final class "
+            + f.stem + " {\n" + "\n".join(methods) + "\n}\n")
+    (package / f.name).write_text(java, "utf-8")
+
+
+def overlay(source):
+    app = Path("app")
+    with ZipFile(source) as z:
+        for e in z.infolist():
+            if not e.filename.startswith("iDroid-0.12.0/app/") or e.is_dir():
+                continue
+            f = Path(e.filename.split("/", 1)[1])
+            if ".." in f.parts or f.is_absolute():
+                raise ValueError(f)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(z.read(e))
+    old = app / "src" / UP.replace(".", "/")
+    java = app / "src" / PKG.replace(".", "/")
+    java.parent.mkdir(parents=True, exist_ok=True)
+    old.rename(java)
+    old.mkdir()
+    for f in [*java.glob("*.java"), *app.rglob("*.xml")]:
+        s = f.read_text("utf-8").replace(UP, PKG)
+        if f.suffix == ".xml":
+            s = s.replace("iDroid", NAME)
+        if f.name == "AndroidManifest.xml":
+            s = s.replace('android:screenOrientation="portrait"', 'android:screenOrientation="unspecified"')
+            start = s.index("            <intent-filter>")
+            stop = s.index("        </activity>", start)
+            filter_xml = s[start:stop]
+            s = s[:start] + s[stop:]
+            s = sub(s, '        <activity\n            android:name=".MainActivity"',
+                    '        <activity android:name=".SlateActivity" android:exported="true"\n'
+                    '            android:theme="@android:style/Theme.Material.NoActionBar">\n'
+                    + filter_xml + '        </activity>\n        <activity\n            android:name=".MainActivity"')
+        if f.name == "UpdateSite.java":
+            s = s.replace("tiann/iDroid", REPO).replace("iDroid-", NAME + "-")
+        if f.name in ("UpdateCheck.java", "SettingsActivity.java", "ExitReport.java"):
+            s = s.replace('"iDroid ', '"SlatePort ').replace('"iDroid/', '"SlatePort/')
+        if f.name == "SettingsActivity.java":
+            s = s.replace('label(head, "iDroid"', 'label(head, "SlatePort"').replace('"- iDroid: "', '"- SlatePort: "')
+            s = s.replace('"https://idroid.run"', '"https://github.com/' + REPO + '"')
+            s = s.replace('"idroid.run"', '"SlatePort"')
+        if f.name == "Device.java":
+            s = sub(s, "d = PHONE;", "d = MAC;")
+            s = sub(s, "{PHONE, PAD, MAC, WATCH, TV, HOMEVIEW}", "{MAC}")
+        if f.name == "SetupActivity.java":
+            s = sub(s, "else if (Setup.needsMacGuide(this)) step = Step.FIRST_BOOT;",
+                    "else if (Setup.needsMacGuide(this)) step = Step.FIRST_BOOT;\n"
+                    "        else if (opened == Device.MAC) step = Step.DEVICE;")
+            s = sub(s, "        if (Kernel.hasFirmware(this)) {\n            item(R.string.firmware_title,",
+                    "        if (SlateFlow.ready(this)) return;\n"
+                    "        if (Kernel.hasFirmware(this)) {\n            item(R.string.firmware_title,")
+            s = sub(s, "        boolean started = FirmwareDownload.have(this) > 0;",
+                    "        if (SlateFlow.autoDownload(this, this::render)) return;\n"
+                    "        boolean started = FirmwareDownload.have(this) > 0;")
+        if f.name == "Setup.java":
+            s = sub(s, "return new StatFs(Kernel.home(c).getPath()).getAvailableBytes();",
+                    "return SpaceGuard.available(c, new StatFs(Kernel.home(c).getPath()).getAvailableBytes());")
+            s = sub(s, 'return Kernel.hasFirmware(c) || freeStorage(c) >= needed\n'
+                    '                || new File(Kernel.home(c), "setup-ignore-space").exists();',
+                    'return Kernel.hasFirmware(c) || freeStorage(c) >= needed;')
+        if f.name == "MacApps.java":
+            s = sub(s, "private static void extract(Activity a, String name) {",
+                    "private static void extract(Activity a, String name) {\n"
+                    "        if (!SpaceGuard.canExtract(a, name)) return;")
+        if f.suffix == ".java" and f.name in ("SetupActivity.java", "MainActivity.java"):
+            s = s.replace("UpdateCheck.onLaunch(this);", "// Check updates explicitly in Settings.")
+        f.write_text(s, "utf-8")
+    for name in ("DisplayLink", "VideoFrames", "CameraYuv", "AvcProtocol"):
+        bridge(java / (name + ".java"), old)
+    for f in (ROOT / "app").glob("*.java"):
+        shutil.copyfile(f, java / f.name)
+    for suffix in ("foreground", "monochrome"):
+        shutil.copyfile(ROOT / "app" / "mark.xml", app / "res/drawable" / f"ic_launcher_{suffix}.xml")
+
+
+def run(*args):
+    subprocess.run([str(x) for x in args], check=True)
+
+
+def build():
+    cache = fetch("source.zip", SOURCE)
+    engine = fetch("engine.apk", ENGINE)
+    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
+    jar = next(p for p in (sdk / "platforms/android-37.0/android.jar",
+                           sdk / "platforms/android-37/android.jar") if p.exists())
+    bt = sdk / "build-tools" / os.getenv("SLATE_BUILD_TOOLS", "36.1.0")
+    def exe(name):
+        return bt / (name + (".exe" if os.name == "nt" else ""))
+    if WORK.is_symlink() or WORK.resolve() != ROOT / "build":
+        raise ValueError("Invalid build directory")
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir()
+    os.chdir(WORK)
+    overlay(cache)
+    for d in ("gen", "classes", "stubs", "dex"):
+        Path(d).mkdir()
+    run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
+    run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
+        "--java", "gen", "--version-code", "100", "--version-name", VERSION, "resources.zip")
+    def compile_java(dirs, out, cp):
+        paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
+        Path("sources.txt").write_text("\n".join(paths), "utf-8")
+        run("javac", "-encoding", "UTF-8", "--release", "8", "-Xlint:-options", "-cp",
+            os.pathsep.join(map(str, cp)), "-d", out, "@sources.txt")
+    libs = sorted(Path("app/libs/runtime").glob("*.jar"))
+    compile_java(["app/hidden-api"], "stubs", [jar])
+    compile_java(["app/src", "gen"], "classes", [jar, "stubs", *libs])
+    run("jar", "cf", "program.jar", "-C", "classes", ".")
+    run("java", "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", jar,
+        "--min-api", "26", "--output", "dex", "program.jar", *libs)
+    with ZipFile(engine) as src, ZipFile("app.apk", "a", ZIP_DEFLATED) as dst:
+        for f in Path("dex").glob("*.dex"):
+            dst.write(f, f.name)
+        for e in src.namelist():
+            if e.startswith("lib/arm64-v8a/") or e.startswith("assets/"):
+                if e.startswith("assets/share/"):
+                    continue  # the upstream-branded iOS helper is not used for macOS
+                dst.writestr(e, src.read(e))
+        dst.write(ROOT / "NOTICE.md", "assets/SlatePort-NOTICE.md")
+    run(exe("zipalign"), "-P", "16", "-f", "4", "app.apk", "aligned.apk")
+    ks = CACHE / "local.p12"
+    if not ks.exists():
+        run("keytool", "-genkeypair", "-keystore", ks, "-storepass", "android", "-keypass", "android",
+            "-alias", "local", "-keyalg", "RSA", "-keysize", "3072", "-validity", "8000",
+            "-dname", "CN=SlatePort local test")
+    apk = DIST / ("SlatePort-v" + VERSION + ".apk")
+    signer = ["java", "-jar", bt / "lib/apksigner.jar"]
+    run(*signer, "sign", "--ks", ks, "--ks-pass", "pass:android", "--out", apk, "aligned.apk")
+    run(*signer, "verify", "--verbose", apk)
+    print(apk, hashlib.sha256(apk.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    for d in (CACHE, DIST):
+        d.mkdir(exist_ok=True)
+    build()
