@@ -55,6 +55,7 @@ Set-Location E:\ai\21\SlatePort
 python tools/build.py                       # 约 23 秒；产物 dist\SlatePort-v<版本>.apk
 python tools/test.py                        # JVM 测试 + 对现有 dist APK 的结构检查
 python tools/test.py E:\ai\21\research\catalog.xml   # 额外用本地 Apple 目录样本验证解析
+python tools/overlay_audit.py <iDroid源码zip或根目录>  # 只读审计锚点与 JNI 桥兼容性（不替代构建时强校验）
 git status --short; git log --oneline -5
 adb devices -l                              # 目前为空；实机接入后使用
 ```
