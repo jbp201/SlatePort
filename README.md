@@ -4,6 +4,11 @@
 
 **当前适配 macOS 27.2.1（26B131）**。应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
 
+**0.4.3 启动页缩放引导**
+- 高分辨率桌面档（≥3200 px，含原生 4K）会在启动页显示 HiDPI 提示：在 macOS「系统设置 → 显示器」选 `1920 × 1280（默认）` 可保留清晰度并把界面放大 2×；还想更大可选 `1500 × 1000` 或 `1350 × 900`。
+- 启动页重新梳理留白与层级，状态标签加半透明底提升可读性；窄屏或大字号下右上角三个导航入口自动换行，不挤压标题。
+- 本版由 GPT 设计提交（`153b13e`），大总管整合、构建与实机验收。
+
 **0.4.2 macOS 账户兼容实验版（Apple ID / iCloud / App Store）**
 - 本版只读复用下游 `enoootina/iDroid` 发布 `Orbit-1.46`（提交 `ef1b39e5`，GPL-3.0-or-later）构建的两个原生库：`libikernel.so` 与 `libfwprep.so`。相比 0.4.1：按需保留 macOS 的 iCloud Drive 代理 `bird`；账户服务修复时保留已有 Mach 服务归属；补充 DNS 解析器发现、Mach voucher 传输、目录游标与会话登录名等更新。其余运行库仍为官方 v0.12.0。
 - 0.4.1 → 0.4.2 均已在 Y900 13 实测：安装后启动 macOS 能进入系统；App Store 加载「探索」页的真实推荐内容与文章详情（此前显示无法连接）；系统设置 → Apple 账户可打开登录表单。**使用真实 Apple ID 完成登录、iCloud 数据同步、购买或安装 App 尚未验证**；本实验环境没有 Secure Enclave 硬件隔离，重要账户凭据请自行决定是否输入。
@@ -52,7 +57,7 @@ python tools/build.py
 python tools/test.py
 ```
 
-构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.2.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
+构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.3.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 
