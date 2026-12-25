@@ -265,6 +265,7 @@ P0/P1 的本地工作。
 | 2026-12-25 22:58 | 推送 main（`9676464..bc16833`）并验证 GitHub Actions 轻量 CI | 大总管 | 推送成功；run `51803321184` 完成且 conclusion=success，7 个步骤全部通过。GPT 已确认按更正收窄范围（稳定版保留原行为，beta 沿用上游输入监听/移除逻辑），仍在只读分析阶段，未写仓库文件 |
 | 2026-12-25 23:05 起 | P0：补齐 Android 构建与可复现 CI | 大总管 | `3ed2731` 首次尝试在第三方 `android-actions/setup-android@v3` 失败；改为使用 runner 预装 SDK 的 `sdkmanager`（`9e35cbc`）后，run `51804312400` 的 `jvm-and-overlay` 与 `build-and-reproduce` 两个作业全部 success（安装 SDK、两次构建、`cmp` 字节一致、`test.py` 结构检查、锚点审计）。已推送 |
 | 2026-12-25 23:05 | GPT 执行 TASK-001：首次 beta 构建产出 | GPT 执行中 | 工作树仅 `tools/build.py` 已修改（+41/-7）：`SLATEPORT_BETA_DIR` 本地 beta 输入开关、源码/引擎哈希与 `assets/revision.txt` 校验、beta overlay 跳过 3 条键盘补丁、beta 包名媒体会话改名、beta 必须复用现有 `local.p12`；23:05:19 产出 beta APK 36,880,926 字节。尚未提交、尚未给出最终测试/报告，大总管未验收 |
+| 2026-12-25 23:08 | 大总管对 GPT beta APK 做只读独立预检 | 大总管 | 复制到 TEMP 检查：包名 `io.github.jbp201.slateport`、versionName 0.2.0/versionCode 200；zip 完整、108 条目无重复、无禁用后缀；`assets/revision.txt` = `efeddd5…`；14 个原生库全部与 `research/beta.apk` 逐字节一致；dex 含新包 `SlateActivity`/`SetupActivity` 与 ABI 壳 `dev/idroid/panel/DisplayLink`，不含旧 `dev/idroid/panel/MainActivity`；签名证书指纹仍为 `2f97bd38…22db0`；APK SHA-256 `e9bad6f1e50d3b5030b173dbd8acd2b4a5951ae81dadf1926febbe8a0c72335d`。仅属预检：当时 `test.py` 尚未适配 beta 引擎，未提交、未做两次构建同哈希与最终验收 |
 | 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
 
 ## 8. 发布清单（下次版本照此执行）
