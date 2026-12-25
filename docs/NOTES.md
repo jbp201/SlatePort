@@ -172,6 +172,7 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   `research/v041_final_apple.png`（最终版放大后的 Apple 账户登录页）、
   `research/auth_appstore3.png`（兼容引擎下 App Store 正常内容）。
 - **边界**：兼容引擎来自下游分支而非官方发布；缺少 Secure Enclave 隔离，实验版不保证账户会话持久、下载或支付功能。
+- **发布**：tag `v0.4.1` → `70a3f25`，GitHub prerelease id `497527446`；发布资产 APK、构建用引擎快照和校验文件的 GitHub digest 与本地 SHA-256 一致。
 
 ## ChatGPT Mac 版
 
