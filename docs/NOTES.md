@@ -188,6 +188,7 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **构建**：`VERSION=0.4.3`、versionCode 403；NOTICE/README/AGENTS 同步。连续两次构建 SHA-256 `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`（35,143,567 字节）；73 项 JVM、APK 结构/通知/JNI/原生库来源检查通过。
 - **Y900 13 实机验收**：覆盖安装 v0.4.3/403 成功；启动页 3840×2560 布局完整，桌面显示区显示「原生像素 3840 × 2560 px，更改后重启 macOS 生效。」与 HiDPI 提示卡三行文字完整、不溢出、风格统一；截图 `research/v043_launcher.png`（缩略 `v043_launcher_small.png`）、UI 树另存 `uiautomator` 输出。底部旧版提示「系统内仅支持本地账户…」已过时，列入下一轮文案修正（UI-003）。GPT 已完成本地提交并尝试通过 DeepSeek Harness 桌面应用通知本会话。
 - **发布与设备状态**：已发布 tag `v0.4.3` → `a73bfb0`（GitHub prerelease id `497555569`，APK digest 与本地一致）。最终版已覆盖安装到 Y900；启动 macOS 并本地登录成功，1920×1280 HiDPI 保持，App Store 自动恢复并加载探索页（截图 `research/v043_desktop.png`），留给用户晚些输入真实 Apple ID。设备已设 10 分钟息屏，解锁码由用户会话内提供，不写入仓库。
+- **Apple 账户登录链路探测（00:38，未使用真实账号）**：在 v0.4.3 的 macOS「系统设置 → Apple 账户」输入非真实保留域名地址 `slateport.probe.20261226@example.com`，点击「继续」约 10 秒后，界面从邮箱输入页推进到「密码」输入框并显示可用「继续」按钮（截图 `research/v043_probe_typed.png`、`research/v043_probe_result1.png`）。没有输入任何密码或真实凭据，随后切走再返回 Apple 账户清空了测试邮件。结论：当前兼容引擎可完成账户标识第一阶段并进入密码步骤；这不等于真实账号验证/2FA/iCloud 会话可用，那些仍需用户晚些亲自登录验证。另误开的活动监视器截图 `research/v043_settings_front.png` 显示 `akd`、`cloudd`、`trustd` 等进程已在运行。
 
 ## ChatGPT Mac 版
 
