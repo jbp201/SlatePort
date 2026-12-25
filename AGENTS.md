@@ -60,10 +60,10 @@ SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于
   网络诊断、默认简体中文种子等），构建时复制进生成的包。
 - `tests/PlanTest.java`：纯 JVM 测试（空间/自动下载/分辨率/版本/目录解析/XML 防护/笔键/
   语言种子）；`tools/test.py` 另外检查已构建 APK 的结构、运行时库哈希、许可证与 JNI 桥。
-- 版本：`0.4.4`（versionCode 404，GPT UI-003 使用说明/账户文案更新 + Orbit-1.46 账户兼容引擎）。APK SHA-256 为
-  `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`；上一版 v0.4.3 为
-  `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`。
-  0.4.4 由 GPT 重做深色可滚动「使用说明」并新增 Apple 账户（实验）卡片，修正过时的仅本地账户文案（`8330c3f`）。真实 Apple ID 登录完成、iCloud 同步与购买/下载安装仍未验证。
+- 版本：`0.4.5`（versionCode 405，自动更新重试修复 + GPT UI-003 使用说明 + Orbit-1.46 账户引擎）。APK SHA-256 为
+  `45659a0e22b6526d780efd97494eb87f912b94288411156b0147b3b13e95d0cd`；上一版 v0.4.4 为
+  `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`。
+  0.4.5 修复真实 OTA 测试暴露的问题：DownloadManager 遇 GitHub 连接中断停在 WAITING_TO_RETRY 后不再继续；现在自动重新入队最多 24 次、回前台续接，并把更新说明转纯文本显示。真实 Apple ID 登录完成、iCloud 同步与购买/下载安装仍未验证。
 
 ## 常用命令
 

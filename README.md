@@ -4,6 +4,11 @@
 
 **当前适配 macOS 27.2.1（26B131）**。应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
 
+**0.4.5 自动更新可靠性修复**
+- GitHub 更新下载遇到网络中断（例如连接被重置）时自动重新排队，最多重试 24 次，并显示当前重试次数；应用回到前台会续接未完成的下载。
+- 更新说明在弹窗中按纯文本排版，不再显示 `#`、`**`、反引号等 Markdown 标记；弹窗仍有系统默认样式，视觉重做排在后续版本。
+- 本次由大总管定位并修复：Y900 13 从 v0.4.3 实测更新时，DownloadManager 首次连接在 5 秒后中断并停在 `WAITING_TO_RETRY`，旧版只会无限等待；新版本会重新入队。
+
 **0.4.4 使用说明与 Apple 账户指引**
 - 重做「使用说明」为深色圆角可滚动面板，新增「Apple 账户（实验）」卡片：说明在 macOS 系统设置登录的入口、4K 下如何切到 1920×1280 放大界面，并如实标注真实账户登录、iCloud 同步、购买及下载安装仍待验证。
 - 启动页页脚和首次安装提示不再写「仅支持本地账户」「勿输入 Apple 账户」，统一改为本地登录可用、Apple 账户和 App Store 兼容仍属实验功能。
@@ -62,7 +67,7 @@ python tools/build.py
 python tools/test.py
 ```
 
-构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.4.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
+构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.5.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 

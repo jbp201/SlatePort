@@ -32,6 +32,7 @@ final class SlateUpdater {
     private static final String API = "https://api.github.com/repos/jbp201/SlatePort/releases?per_page=20";
     private static final String PREFS = "slate-update";
     private static final String APK = "application/vnd.android.package-archive";
+    private static final int MAX_DOWNLOAD_RETRIES = 24;
     private static boolean launched;
 
     private SlateUpdater() {}
@@ -140,8 +141,19 @@ final class SlateUpdater {
         return s.length() <= max ? s : s.substring(0, max) + "\n…";
     }
 
+    /** Release notes are Markdown on GitHub but plain text in the dialog. */
+    private static String plainNotes(String s) {
+        if (s == null) return "";
+        String t = s.replace("\r", "").replace("**", "").replace("`", "");
+        t = t.replaceFirst("(?s)^\\s*#\\s+SlatePort[^\\n]*\\n+", "");
+        t = t.replaceAll("(?m)^\\s{0,3}#{1,6}\\s*", "");
+        t = t.replaceAll("(?m)^\\s*[-*+]\\s+", "• ");
+        t = t.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1");
+        return t.replaceAll("\\n{3,}", "\n\n").trim();
+    }
+
     private static void offer(final Activity a, final Release r) {
-        String notes = shorten(r.notes, 2200);
+        String notes = shorten(plainNotes(r.notes), 1800);
         String message = "当前版本 " + currentVersion(a) + "  →  新版本 " + r.tag + "\n\n"
             + (notes.isEmpty() ? "（无更新说明）" : notes);
         new AlertDialog.Builder(a).setTitle("发现新版本 " + r.tag).setMessage(message)
@@ -158,6 +170,7 @@ final class SlateUpdater {
             } catch (Exception e) { Toast.makeText(a, "无法打开安装权限设置", Toast.LENGTH_LONG).show(); }
             return;
         }
+        prefs(a).edit().remove("download_retries").apply();
         download(a, r);
     }
 
@@ -169,10 +182,28 @@ final class SlateUpdater {
         return new Release(x[0], x[1], "", x[2], x[3], x[4], x[5]);
     }
 
+    private static Release currentDownload(Context c) {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("download_url", "");
+        if (!url.startsWith("https://github.com/jbp201/SlatePort/releases/download/")) return null;
+        return new Release(p.getString("download_tag", ""), p.getString("download_name", ""), "", url,
+            p.getString("download_asset", ""), p.getString("download_digest", ""), p.getString("download_page", ""));
+    }
+
+    private static void clearDownload(SharedPreferences p) {
+        p.edit().remove("download_id").remove("download_path").remove("download_digest")
+            .remove("download_tag").remove("download_url").remove("download_name")
+            .remove("download_asset").remove("download_page").remove("download_retries")
+            .remove("download_last_bytes").remove("download_last_time").apply();
+    }
+
     private static void download(Activity a, Release r) {
         try {
             DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm == null) throw new Exception("系统下载管理器不可用");
+            SharedPreferences p = prefs(a);
+            long old = p.getLong("download_id", -1);
+            if (old >= 0) try { dm.remove(old); } catch (Exception ignored) {}
             String asset = r.asset.matches("[A-Za-z0-9._-]+") ? r.asset : "SlatePort-update.apk";
             File dir = a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (dir == null) dir = a.getCacheDir();
@@ -188,13 +219,47 @@ final class SlateUpdater {
             req.setAllowedOverMetered(true);
             req.setAllowedOverRoaming(true);
             long id = dm.enqueue(req);
-            prefs(a).edit().putLong("download_id", id).putString("download_path", dest.getAbsolutePath())
-                .putString("download_digest", r.digest).putString("download_tag", r.tag).apply();
-            Toast.makeText(a, "正在下载 " + r.tag + " 更新包…", Toast.LENGTH_LONG).show();
+            long now = System.currentTimeMillis();
+            int attempt = p.getInt("download_retries", 0);
+            p.edit().putLong("download_id", id).putString("download_path", dest.getAbsolutePath())
+                .putString("download_digest", r.digest).putString("download_tag", r.tag)
+                .putString("download_url", r.url).putString("download_name", r.name)
+                .putString("download_asset", r.asset).putString("download_page", r.page)
+                .putLong("download_last_bytes", -1).putLong("download_last_time", now).apply();
+            android.util.Log.i("SlatePortUpdate", "download started id=" + id + " attempt=" + (attempt + 1));
+            if (attempt == 0) Toast.makeText(a, "正在下载 " + r.tag + " 更新包…", Toast.LENGTH_LONG).show();
             poll(a);
         } catch (Exception e) {
             Toast.makeText(a, "无法开始下载：" + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** GitHub connections on mobile networks can drop mid-stream. Re-enqueue instead of waiting forever. */
+    private static void retryDownload(final Activity a, String why) {
+        final SharedPreferences p = prefs(a);
+        final Release r = currentDownload(a);
+        int retries = p.getInt("download_retries", 0);
+        long old = p.getLong("download_id", -1);
+        DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm != null && old >= 0) try { dm.remove(old); } catch (Exception ignored) {}
+        if (r == null) {
+            clearDownload(p);
+            return;
+        }
+        if (retries >= MAX_DOWNLOAD_RETRIES) {
+            android.util.Log.w("SlatePortUpdate", "download stopped after " + retries + " retries: " + why);
+            clearDownload(p);
+            Toast.makeText(a, "更新包下载多次中断，请检查网络后在控制台重新检查更新", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int next = retries + 1;
+        p.edit().putInt("download_retries", next).remove("download_id")
+            .putLong("download_last_bytes", -1).putLong("download_last_time", 0).apply();
+        android.util.Log.w("SlatePortUpdate", "download retry " + next + " after " + why);
+        Toast.makeText(a, "更新下载中断，正在重试（" + next + "）…", Toast.LENGTH_SHORT).show();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!a.isFinishing() && !a.isDestroyed()) download(a, r);
+        }, Math.min(1000L * next, 6000L));
     }
 
     private static String hash(File f) throws Exception {
@@ -221,7 +286,7 @@ final class SlateUpdater {
 
     private static void poll(final Activity a) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        SharedPreferences p = prefs(a);
+        final SharedPreferences p = prefs(a);
         long id = p.getLong("download_id", -1);
         if (id < 0) return;
         DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -230,11 +295,24 @@ final class SlateUpdater {
         try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
             if (c != null && c.moveToFirst()) {
                 int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                long now = System.currentTimeMillis();
+                long lastTime = p.getLong("download_last_time", now);
+                if (lastTime <= 0) {
+                    lastTime = now;
+                    p.edit().putLong("download_last_time", now).apply();
+                }
+                int bytesColumn = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
+                long bytes = bytesColumn >= 0 && !c.isNull(bytesColumn) ? c.getLong(bytesColumn) : -1;
+                long lastBytes = p.getLong("download_last_bytes", -1);
+                if (bytes >= 0 && bytes != lastBytes) {
+                    lastTime = now;
+                    p.edit().putLong("download_last_bytes", bytes).putLong("download_last_time", now).apply();
+                }
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    p.edit().remove("download_id").apply();
                     String tag = p.getString("download_tag", "");
                     String digest = p.getString("download_digest", "");
                     String path = p.getString("download_path", "");
+                    clearDownload(p);
                     if (digest != null && digest.startsWith("sha256:") && !path.isEmpty()) {
                         try {
                             if (!hash(new File(path)).equalsIgnoreCase(digest.substring(7))) {
@@ -249,26 +327,46 @@ final class SlateUpdater {
                     }
                     Uri uri = dm.getUriForDownloadedFile(id);
                     if (uri == null) { Toast.makeText(a, "下载管理器没有返回安装文件", Toast.LENGTH_LONG).show(); return; }
+                    android.util.Log.i("SlatePortUpdate", "download verified and installer opened for " + tag);
                     install(a, uri, tag);
                 } else if (status == DownloadManager.STATUS_FAILED) {
-                    p.edit().remove("download_id").apply();
                     int reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
-                    Toast.makeText(a, "更新包下载失败（原因 " + reason + "）", Toast.LENGTH_LONG).show();
+                    retryDownload(a, "DownloadManager status FAILED reason=" + reason);
+                    return;
                 } else {
+                    long limit = status == DownloadManager.STATUS_PAUSED ? 8000L
+                        : status == DownloadManager.STATUS_PENDING ? 15000L : 30000L;
+                    if (now - lastTime > limit) {
+                        retryDownload(a, "status=" + status + " bytes=" + bytes + " no progress for " + (now - lastTime) + "ms");
+                        return;
+                    }
                     again = true;
                 }
             } else {
-                p.edit().remove("download_id").apply();
+                retryDownload(a, "download row missing");
+                return;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            android.util.Log.w("SlatePortUpdate", "download poll: " + e);
+            again = true;
+        }
         if (again) new Handler(Looper.getMainLooper()).postDelayed(() -> poll(a), 1000);
     }
 
     static void onResume(Activity a) {
         Release r = pending(a);
         if (r != null && (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls())) {
-            prefs(a).edit().remove("pending").apply();
+            prefs(a).edit().remove("pending").remove("download_retries").remove("download_id").apply();
             download(a, r);
+            return;
+        }
+        SharedPreferences p = prefs(a);
+        if (p.getLong("download_id", -1) < 0) {
+            Release interrupted = currentDownload(a);
+            if (interrupted != null && (Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls())) {
+                download(a, interrupted);
+                return;
+            }
         }
         poll(a);
     }

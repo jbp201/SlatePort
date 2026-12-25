@@ -196,6 +196,12 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **改动**：① `help()` 从系统默认灰底 AlertDialog 改为自绘深色圆角 `Dialog` + `ScrollView`，有标题「使用说明」与薄荷绿「关闭」；新增「Apple 账户（实验）」卡片：macOS「系统设置 → 登录 Apple 账户」或 App Store 左下角「登录」，原生 4K 选 1920×1280（默认），实测可开登录页与商店首页，真实账户/iCloud/购买下载待验证，桃色文字提醒自行决定重要凭据，并链接 `docs/NOTES.md`；保留本地登录说明、项目主页、iCloud 网页版链接。② 页脚改为「本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。」③ 首次安装提示「勿输入 Apple 账户」改为「Apple 账户为实验功能，详情见『使用说明』」。
 - **验证**：GPT 工作树内构建/测试通过（其构建 SHA-256 `0da467f7…` 因当时版本号/文档状态仅作本地检查）；大总管在最终 main 连续两次构建 SHA-256 `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`（35,143,567 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。设备实机验收与自动更新流程见下条/发布后记录。
 
+## 0.4.5 自动更新重试与纯文本更新说明（2026-12-26 凌晨）
+
+- **真实 OTA 测试暴露 Bug**：设备原装 v0.4.3/403，v0.4.4 发布后从控制台检查更新成功显示 `found v0.4.4 (SlatePort-v0.4.4.apk)`，点击「下载并安装」正确跳转 `ManageAppExternalSourcesActivity`；允许未知来源后返回，`DownloadManager [129]` 于 01:52:25 开始，01:52:30 因 GitHub 连接 `unexpected end of stream` 报 `HTTP_DATA_ERROR`，进入 `WAITING_TO_RETRY` 并重排 Job，但系统日志 `Job didn't exist in JobStore`，之后 1 分多钟无重试、目录 0 字节。旧 `SlateUpdater.poll` 对非 SUCCESS/非 FAILED 状态只无限轮询；同时旧弹窗把 Markdown `#`、`**`、反引号原样显示，影响阅读。
+- **实现（`app/SlateUpdater.java`）**：① `download()` 持久化 URL/资源名/显示名/页面并记录尝试次数与最后进度时间；② `poll()` 读取已下载字节，有进度刷新时间；状态 `STATUS_PAUSED` 8 秒无进展、`STATUS_PENDING` 15 秒、其他非成功状态 30 秒无进展，或状态直接 FAILED/行丢失时调用 `retryDownload()`；移除旧任务、清理残留文件后延迟重新入队，最多 24 次，记录 `SlatePortUpdate: download started id=… attempt=N`、`download retry N after …`、`download verified and installer opened for …`；③ `onResume()` 自动续接没有 download_id 但元数据尚在的中断任务；④ 成功后仍校验 GitHub digest 的 SHA-256 才打开安装器；⑤ `plainNotes()` 去掉 H1/Markdown 标记、列表转「• 」、链接保留文字，弹窗按纯文本显示。未改 UI 配色，更新弹窗视觉重做可继续交 GPT。
+- **验证**：最终 main 连续两次构建 SHA-256 `45659a0e22b6526d780efd97494eb87f912b94288411156b0147b3b13e95d0cd`（35,143,567 字节）；73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机更新验证见发布后记录。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。
