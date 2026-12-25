@@ -15,7 +15,7 @@ SlatePort 把上游 iDroid v0.12.0 改造成「面向联想拯救者 Y900 13 的
 
 | 版本 | 标签/提交 | 发布说明 | APK SHA-256（已与 Release 资产及本地 dist 核对一致） |
 | --- | --- | --- | --- |
-| v0.3.0 | 本次提交/标签（见任务日志） | 启动页桌面分辨率 10 档手动选择，含 Y900 13 原生 3840×2560；运行中换档启动时提示重启。**新分辨率未实机验证** | `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782` |
+| v0.3.0 | tag `v0.3.0` → `0cd133a`（Release id `497444267`，预发布） | 启动页桌面分辨率 10 档手动选择，含 Y900 13 原生 3840×2560；运行中换档启动时提示重启。**新分辨率未实机验证** | `97354b94724028f0051a75e5557459a8633e78eb03b750e68f13a4b3aaab3782`（Release 资产 digest 已核对；APK 34,860,943 字节） |
 | v0.2.0 | tag `443dd2a` | 简体中文默认、外设移除释放、网络刷新与诊断（其后 `e95dbd0` 补入 ChatGPT Mac 验证记录） | `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3` |
 | v0.1.0 | tag `701a5a5` | 首个 Y900 13 实验版 | `08b4889e5b895147a2eea54d1609c452ac2fa62b75b8807dc5e28e20e5233f31` |
 
@@ -271,6 +271,7 @@ P0/P1 的本地工作。
 | 2026-12-25 23:11 | 大总管核对 `DisplayLink` 的 beta ABI 变化 | 大总管 | 只读比对：v0.12.0 为 `setSurface(Surface, SurfaceControl)`，beta 为 `setSurface(Surface, SurfaceControl, boolean companion)`，调用处传 `WatchActivity.companion`；本地 13 个原生声明其余不变。GPT 工作树生成的新包实现为 `setSurface(Surface, SurfaceControl, boolean companion) { dev.idroid.panel.DisplayLink.setSurface(surface, parent, companion); }`，ABI 壳为 `public static native void setSurface(Surface, SurfaceControl, boolean companion)`，参数转发/JNI 签名在编译产物层面闭合；实际 companion 语义与运行时行为只能在 AVD/真机验证。另记：现有 `overlay_audit.py` 只统计原生声明数量，不校验签名差异，后续应补签名比对 |
 | 2026-12-25 23:12 起 | 用户指令：发布新版，安卓 App 可调 macOS 桌面分辨率到 Y900 13 原生分辨率并增加更多选项；发布后暂停工作等待指示。先暂停 GPT | 大总管 | Codex 点击「停止」中止 TASK-001（已用时 22 分 19 秒），随后发送暂停指令，要求保留 `E:\ai\21\SlatePort-upgrade` 未提交改动、不提交不构建，等待复工资格。GPT 未提交的 `tools/build.py` 改动与 beta APK 保留在原工作树 |
 | 2026-12-25 23:12 起 | 实现 v0.3.0 桌面分辨率选择 | 大总管 | `Plan.WIDTHS` 十档（3840/3360/3200/2880/2560/2400/1920/1600/1440/1280）+ `Plan.localGeometry` 统一几何并保留 ≤2560 旧行为、显式高档按比例放大并取偶高度；build.py overlay 扩展 `Device.MacResolutionCap` 六个新枚举并让 `MacDesktop.resolveLocalGeometry` 委托 Plan，调整选择列表上限为物理宽度；`SlateActivity` 新分辨率对话框、旧 `mode` 偏好迁移、运行中规格比对与「立即重启/稍后/取消」流程；版本 0.3.0/versionCode 300；68 项 JVM 单测通过；生成后 MacDesktop 独立核对九档 3:2 几何（3840→3840×2560@设备DPI、3840 选择列表 11 档、旧 1440×900 选择不变）；两次构建同 SHA-256 `97354b94…3782`；APK 结构/签名/原生库/内嵌 NOTICE 0.3.0 检查通过。待提交、打标签与发布，新分辨率实机未验证 |
+| 2026-12-25 23:15–23:17 | 发布 SlatePort v0.3.0 | 大总管 | 提交 `0cd133a`、标签 `v0.3.0` 已推送；创建预发布 Release `497444267`（`https://github.com/jbp201/SlatePort/releases/tag/v0.3.0`），上传 APK 34,860,943 字节（SHA-256 `97354b94…3782`）、`iDroid-v0.12.0-source.zip` 6,546,126 字节（`9f4b2198…ccc2f`）、`SHA256SUMS-v0.3.0.txt` 179 字节；Release API 的资产 digest 与本地一致；提交 `0cd133a` 的 CI run `51805743155` 已 success。发布后按用户要求暂停工作 |
 | 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
 
 ## 8. 发布清单（下次版本照此执行）

@@ -79,7 +79,7 @@ x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），
 2. **构建与测试门禁**：任何纳入主干的改动至少通过 `python tools/build.py` 与
    `python tools/test.py <目录样本>`。涉及界面/设备行为的改动还须 AVD 或 Y900 实测并留证据。
 3. **不破坏发布链**：`.cache/local.p12` 是本地测试签名密钥（勿提交、勿外传、勿删除；
-   v0.1.0 与 v0.2.0 都用它签名，删掉或更换将无法覆盖安装保留数据）。发布需同步更新版本号、
+   v0.1.0、v0.2.0 与 v0.3.0 都用它签名，删掉或更换将无法覆盖安装保留数据）。发布需同步更新版本号、
    `NOTICE.md`、`README.md`、`docs/NOTES.md`、标签、Release 附件与校验值；已发布附件不静默替换。
 4. **许可证与上游红线**：继续遵守 GPL-3.0-or-later 与上游 `docs/UPSTREAM-TRADEMARKS.md`；
    APK 内保留 `assets/SlatePort-NOTICE.md`、`assets/NOTICES.txt`；不提交 Apple 固件、解密
@@ -103,6 +103,7 @@ x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），
 - `E:\ai\21\upstream-idroid`：浅克隆的上游 main，当前 HEAD `a576161`（2026-12-25 15:30 +0800）。
 - `E:\ai\21\research\iDroid-efeddd5941aee0328b7cb70bcfdb78303b33244f` 与
   `research\beta-source.zip`：上游较新的快照（对应 beta APK `0.12.0-281-gefeddd59`），仅作升级研究。
-- 2026-12-25 接管审计：`build.py` 的 18 条字面 `sub` 锚点在 v0.12.0 中 18/18 唯一匹配；在
+- 2026-12-25 接管审计：`build.py` 原有 18 条字面 `sub` 锚点在 v0.12.0 中 18/18 唯一匹配；在
   `efeddd5` 与 `a576161` 中均为 15/18，3 条失败全部位于 `MainActivity.java` 的输入设备监听
   区域；同时上游新版已原生加入 `macControls.inputDeviceRemoved(id)`。升级时须重写该部分补丁。
+  v0.3.0 新增 3 条 `Device.java`/`MacDesktop.java` 锚点后，固定源码上 `overlay_audit.py` 报告 21/21 唯一匹配。
