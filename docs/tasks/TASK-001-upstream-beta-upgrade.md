@@ -65,3 +65,10 @@
 ## 回报格式
 
 在完成时给出：分支与提交哈希；修改文件清单；构建/测试输出摘要（含两次构建 SHA-256）；上游 beta 与原 v0.12.0 的行为差异判断；未解决风险；任何未执行事项及原因。
+
+## 收尾记录（2026-12-25 23:35，大总管接管）
+
+- 用户 23:29 指示效率分工：GPT 只做复杂攻坚/答疑，简单实现与收尾由大总管直接完成；要求 GPT 不过度防御性编程、只做必要测试。大总管随后停止 GPT 的本轮收尾。
+- GPT 已留下 `tools/build.py` 的 beta 输入固定、notice/品牌替换、输入补丁分支处理，并发现 beta `MacDesktop.resolveLocalGeometry` 改为五参 `portrait` 重载。大总管将其工作三方合并到 v0.3.0，并补齐五参方法体适配、`tools/test.py` 的 beta 引擎检查与 `tools/overlay_audit.py --variant`。
+- 结论：TASK-001 目标达成并**合并进主线**（整合提交 `a94f7a7`，opt-in 本地实验基线，默认 v0.12.0 构建不变、不发布 beta APK）。默认构建哈希与 v0.3.0 发布一致；beta 构建两次均为 `52eab3bd…0e32`；68 项 JVM 测试通过；稳定 21/21、beta 17/17 锚点通过；beta APK 结构/原生库/notice/revision/签名检查通过。
+- 未完成/风险：GPT 的最终路线图建议未等其输出（效率原因，后续只把真正复杂问题交它）；beta 引擎未在 Y900 实机运行；beta 输入依赖工作区本地文件，未公开分发；`DisplayLink.setSurface(...boolean companion)` 仅静态/编译核对。

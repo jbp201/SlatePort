@@ -162,8 +162,8 @@ P0/P1 的本地工作。
 - [ ] 仍待补：`test.py` 在无 dist 时的明确提示与错误样本友好报错；未来 beta 基线的 CI 门禁。
 
 ### P1 上游升级与引擎攻坚（可先本地/模拟器，真机后补齐）
-- [ ] 以 `efeddd5` / `a576161` 为候选，交给 GPT 6.3 Astra 极高模式做迁移设计与
-      `MainActivity` 输入补丁重写；大总管审查并适配 `build.py` 锚点。
+- [x] TASK-001 本地 beta 构建基线（`efeddd5` + 配套 beta APK）作为 opt-in 并入主线：稳定默认路径字节级不变，
+      beta 构建可复现且 68 项单测/结构检查通过（整合提交 `a94f7a7`，尚未在 Y900 实机验证 beta 引擎）。
 - [ ] 决定升级基线：等上游新正式版 Release，或固定某个 main 提交并同时固定配套引擎 APK
       的 URL/SHA-256（`research/beta.apk` 仅作参考，不入库）。
 - [ ] 升级后重跑全部 JVM/结构测试；AVD smoke；Y900 接入后覆盖安装，保留已装 macOS 与
@@ -234,6 +234,16 @@ P0/P1 的本地工作。
 - **耐心与节奏**：GPT 推理慢是预期特性，给足时间，不催促、不中途频繁打断；大总管在等待期间
   做独立的本地工作（且不与 GPT 写同一棵树），完成后立即验收并把反馈交回 GPT 形成闭环。
 
+### 7.2.1a 效率分工（用户 2026-12-25 23:29 指示，优先执行）
+
+- **大总管直接完成**：简单/明确的实现、收尾、测试适配、文档、构建、发布、常规排障与验证；
+  不再把整项任务交给 GPT 等它慢慢做完。
+- **GPT 专注**：真正复杂/攻坚的问题（深层根因、架构取舍、难兼容性、关键方案评审），
+  或回答大总管不懂的问题；任务单一次写清上下文，交付一个明确结论/补丁即可。
+- **对 GPT 的编程要求**：不要防御性编程、不要堆过量测试或重复验证，只在必要的地方做必要测试；
+  验证由大总管统一执行。给 GPT 的提示词要明确这些约束。
+- **听取建议仍保留**：GPT 的方案/评审意见仍要认真评估并记录，但不再以等待 GPT 完成作为默认流程。
+
 ### 7.2.2 用户已明确取消 / 不修 / 不在本项目范围的事项（2026-12-25 核对 GPT 对话原文）
 
 用户 22:53 指示：「键盘按键不需要修复了，看看我之前跟 gpt 的对话，有些东西不需要修复了」。
@@ -273,6 +283,8 @@ P0/P1 的本地工作。
 | 2026-12-25 23:12 起 | 实现 v0.3.0 桌面分辨率选择 | 大总管 | `Plan.WIDTHS` 十档（3840/3360/3200/2880/2560/2400/1920/1600/1440/1280）+ `Plan.localGeometry` 统一几何并保留 ≤2560 旧行为、显式高档按比例放大并取偶高度；build.py overlay 扩展 `Device.MacResolutionCap` 六个新枚举并让 `MacDesktop.resolveLocalGeometry` 委托 Plan，调整选择列表上限为物理宽度；`SlateActivity` 新分辨率对话框、旧 `mode` 偏好迁移、运行中规格比对与「立即重启/稍后/取消」流程；版本 0.3.0/versionCode 300；68 项 JVM 单测通过；生成后 MacDesktop 独立核对九档 3:2 几何（3840→3840×2560@设备DPI、3840 选择列表 11 档、旧 1440×900 选择不变）；两次构建同 SHA-256 `97354b94…3782`；APK 结构/签名/原生库/内嵌 NOTICE 0.3.0 检查通过。待提交、打标签与发布，新分辨率实机未验证 |
 | 2026-12-25 23:15–23:17 | 发布 SlatePort v0.3.0 | 大总管 | 提交 `0cd133a`、标签 `v0.3.0` 已推送；创建预发布 Release `497444267`（`https://github.com/jbp201/SlatePort/releases/tag/v0.3.0`），上传 APK 34,860,943 字节（SHA-256 `97354b94…3782`）、`iDroid-v0.12.0-source.zip` 6,546,126 字节（`9f4b2198…ccc2f`）、`SHA256SUMS-v0.3.0.txt` 179 字节；Release API 的资产 digest 与本地一致；提交 `0cd133a` 的 CI run `51805743155` 已 success。发布后按用户要求暂停工作 |
 | 2026-12-25 23:21 | 用户指示：让 GPT 干完 TASK-001 后暂停，由大总管评估是否合并进主线 | 大总管 | 已向 GPT 发出恢复并收尾指令（要求保留原改动、在 upgrade/upstream-beta 本地提交、不 merge/rebase 主线、附合并冲突判断与路线图建议、汇报后暂停）。主线已到 `41e2692`（v0.3.0），其 5 个 CI run 均 success。已建隔离整合工作树 `E:\ai\21\SlatePort-integrate`（分支 `integrate/beta-into-v030`，基于 `41e2692`，已复制 `.cache`），基线 68 项测试通过；待 GPT 提交后在此做合并与双基线验证 |
+| 2026-12-25 23:29–23:35 | 用户要求：GPT 太慢，简单活大总管干、复杂活/答疑找 GPT；让 GPT 不要防御性编程、不要做太多测试，只测必要处。大总管停止 GPT 并接手完成 TASK-001 收尾、验收与合并决策 | 大总管 | GPT 被停止前已进一步编辑 `tools/build.py`：增加 beta 版本常量/日志、`slate_notice()` 本地 beta 许可证归属、更多 beta 品牌替换，并发现 beta 的 `MacDesktop.resolveLocalGeometry` 改为五参 `portrait` 重载（主线 21 锚点在 beta 17 处匹配）。大总管基于其工作树三方合并到 v0.3.0：beta 专用五参几何补丁 + 原输入补丁仅稳定版保留；`tools/test.py` 按 `SLATEPORT_BETA_DIR` 选择 beta 引擎并校验 `revision.txt`/local beta NOTICE；`overlay_audit.py` 支持 `--variant stable\|beta` 并正确区分条件分支。验证：默认稳定版重构建 SHA-256 = v0.3.0 发布值 `97354b94…3782`；beta 构建两次同哈希 `52eab3bd45921e88f5cb5e71b717d41bbb1ed617014b6e7ececa37d0a3f60e32`；68 项 JVM 测试两种路径均通过；稳定锚点 21/21、beta 锚点 17/17；beta APK 108 条目、revision=`efeddd5…`、NOTICE 为 `# SlatePort 0.3.0 (local beta)`、14 个原生库全部等于 `research/beta.apk`、签名指纹不变、旧包 MainActivity 不存在。**结论：并入主线（提交 `a94f7a7`，opt-in 本地实验基线，不替换默认 v0.12.0 引擎、不发布 beta 版本）**；beta 未在真机运行验证 |
+| 2026-12-25 23:32 | 用户接入平板 | 大总管 | `adb devices -l` 识别 `HA2JCVYA`：`TB522FU`（product/device/model），Android 17，`wm size` Physical 2560×3840（横屏即 3840×2560），density 400；已装 `io.github.jbp201.slateport` versionName 0.2.0/versionCode 200，首次安装 15:58 |
 | 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
 
 ## 8. 发布清单（下次版本照此执行）

@@ -75,6 +75,34 @@ SlatePort 0.3.0 在启动页「桌面显示」提供自适应档和 10 档手动
 11 个候选档位全部保留）。发布时未连接 Y900 13，**新分辨率在实机上的显示、触控坐标、性能、温度与重启
 流程尚未实测**；若出现异常，可在启动页改回 1920×1280 或 1280×854 并重启 macOS。
 
+## 上游 beta 构建基线（仅本地实验，默认不启用）
+
+主线在 v0.3.0 之后并入了一份 opt-in 的上游 beta 构建基线，用于验证下一版引擎升级，不改变默认
+v0.12.0 构建与已发布 v0.3.0 资产。使用方式：把上游 beta 源码包与配套 APK 放在同一目录（当前证据
+目录为 `research\`，含 `beta-source.zip` 与 `beta.apk`），然后：
+
+```powershell
+$env:SLATEPORT_BETA_DIR='E:\ai\21\research'
+python tools/build.py
+python tools/test.py E:\ai\21\research\catalog.xml
+python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
+```
+
+- 输入固定：iDroid beta `0.12.0-281-gefeddd59`，源码修订 `efeddd5941aee0328b7cb70bcfdb78303b33244f`；
+  `build.py` 校验 `beta-source.zip`、`beta.apk` 的固定 SHA-256 及 APK 内 `assets/revision.txt`；构建必须
+  使用已有 `.cache/local.p12`（不会为 beta 生成新密钥）。beta APK 仍标 0.3.0/300，内嵌 NOTICE 标
+  `# SlatePort 0.3.0 (local beta)` 并指向 beta 对应源码；不要把它当作公开发布版。
+- 与 v0.12.0 的 overlay 差异：beta 的 `MainActivity` 已原生接好输入设备监听/移除与 `MacControls` 按键释放，
+  因此 SlatePort 旧版相关 4 条键盘/触摸取消/硬件键盘同步补丁在 beta 路径全部跳过（用户已明确不做键盘修复）；
+  beta 的 `MacDesktop.resolveLocalGeometry` 新增 portrait 参数的 5 参重载，`Plan.localGeometry` 的高分辨率
+  扩展只替换该 5 参方法体，并保留竖屏交换宽高的返回逻辑；beta 的 `DisplayLink.setSurface` 多一个
+  `boolean companion` 参数，由现有 JNI 桥按声明签名生成转发，编译/静态核对通过但运行时语义未实测。
+- 验证结果：未设置环境变量时稳定版重建 SHA-256 与 v0.3.0 发布值 `97354b94…3782` 完全一致；beta 路径
+  连续两次构建 SHA-256 均为 `52eab3bd45921e88f5cb5e71b717d41bbb1ed617014b6e7ececa37d0a3f60e32`；
+  68 项 JVM 单测通过；APK 结构检查通过（108 条目、14 个原生库与 beta 引擎逐字节一致、revision 正确、
+  无旧包 MainActivity、无固件/密钥后缀）；锚点审计稳定 21/21、beta 17/17；签名证书指纹仍为
+  `2f97bd38…22db0`。**beta 引擎尚未在 Y900 13 实机运行验证，也未将默认构建切换到 beta。**
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

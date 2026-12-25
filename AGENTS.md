@@ -19,6 +19,10 @@
   大总管输出快、负责执行与汇总，必须主动请 GPT 提改进方案并认真听取其建议，把完整事实、
   测试输出、diff 与用户决定同步给它，不能让它只当被动执行的手，也不能因信息不对等
   浪费它的判断力。对 GPT 的建议逐条评估：采纳的落地并回报结果，不采纳的写明技术理由。
+  **效率分工（用户 2026-12-25 23:29 明确）**：GPT 输出很慢，只让它做真正复杂/攻坚的问题，
+  或回答大总管不懂的问题；简单实现、收尾、测试适配、文档、构建发布由大总管直接完成。
+  给 GPT 派活时明确要求：**不要防御性编程，不要堆过量测试，只在必要的地方做必要测试**；
+  能由大总管自行构建/测试验证的，不再等 GPT 逐项完成。
   通过电脑操作驱动该应用；它在 CUA 应用列表中的 identity 显示为 `OpenAI.Codex_2p2nqsd0c76g0!App`
   （displayName「ChatGPT」）。**优先复用已有项目上下文的对话**：标题以
   「我如果要给联想y900 13寸 16+512g系统刷双系统…」开头的那一条；它知道 0.1.0 → 0.2.0 与
@@ -63,6 +67,9 @@ python tools/build.py                       # 约 23 秒；产物 dist\SlatePort
 python tools/test.py                        # JVM 测试 + 对现有 dist APK 的结构检查
 python tools/test.py E:\ai\21\research\catalog.xml   # 额外用本地 Apple 目录样本验证解析
 python tools/overlay_audit.py <iDroid源码zip或根目录>  # 只读审计锚点与 JNI 桥兼容性（不替代构建时强校验）
+$env:SLATEPORT_BETA_DIR='E:\ai\21\research'; python tools/build.py   # 可选：本地 iDroid beta(efeddd5) 实验构建，仍为 0.3.0/300
+python tools/test.py E:\ai\21\research\catalog.xml                   # 设置了 SLATEPORT_BETA_DIR 时按 beta 引擎/修订校验 APK
+python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip   # beta 变体锚点审计
 git status --short; git log --oneline -5
 adb devices -l                              # 目前为空；实机接入后使用
 ```
@@ -107,3 +114,10 @@ x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），
   `efeddd5` 与 `a576161` 中均为 15/18，3 条失败全部位于 `MainActivity.java` 的输入设备监听
   区域；同时上游新版已原生加入 `macControls.inputDeviceRemoved(id)`。升级时须重写该部分补丁。
   v0.3.0 新增 3 条 `Device.java`/`MacDesktop.java` 锚点后，固定源码上 `overlay_audit.py` 报告 21/21 唯一匹配。
+- **TASK-001 本地 beta 构建基线已并入主线（2026-12-25，opt-in，不改变默认发布）**：
+  设置 `SLATEPORT_BETA_DIR` 为含 `beta-source.zip` + `beta.apk`（哈希、修订见 `tools/build.py`）的目录后，
+  `tools/build.py` 以 iDroid beta `0.12.0-281-gefeddd59`（`efeddd5…`）构建同版本号 0.3.0/300 的实验 APK；
+  未设置时仍用 v0.12.0 并产出与 v0.3.0 发布资产完全相同的字节（`97354b94…3782`）。beta 变体 overlay
+  17/17 锚点唯一匹配（`--variant beta`），连续两次构建 SHA-256 均为
+  `52eab3bd45921e88f5cb5e71b717d41bbb1ed617014b6e7ececa37d0a3f60e32`，68 项 JVM 测试与 beta 引擎 APK
+  结构检查通过；**尚未在 Y900 实机验证 beta 引擎，也未作为公开版本发布**。
