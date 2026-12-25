@@ -18,6 +18,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -172,9 +173,10 @@ final class SlateUpdater {
         StringBuilder visible = new StringBuilder();
         for (String line : s.replace("\r", "").split("\n")) {
             String trimmed = line.trim();
+            // The dialog is for what changed; download instructions stay on the GitHub release page.
+            if (trimmed.matches("(?i)^#{1,6}\\s*(下载|校验值).*$")) break;
             // The installer checks the digest itself; a 64-character hash only clutters the dialog.
             if (trimmed.matches(".*[0-9a-fA-F]{64}.*")) continue;
-            if (trimmed.matches("(?i)^#{1,6}\\s*(下载|校验值)\\s*$")) continue;
             visible.append(line).append('\n');
         }
         String t = visible.toString().replace("**", "").replace("`", "");
@@ -242,9 +244,12 @@ final class SlateUpdater {
         body.setTextColor(notes.isEmpty() ? MUTED : FG);
         body.setTextSize(15);
         body.setLineSpacing(dp(a, 5), 1);
+        body.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        body.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         content.addView(body, MATCH_PARENT, WRAP_CONTENT);
 
         LinearLayout actions = new LinearLayout(a);
+        actions.setBaselineAligned(false);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.setPadding(0, dp(a, 18), 0, 0);
         Button later = updateButton(a, "稍后", CARD, MUTED);
@@ -254,10 +259,11 @@ final class SlateUpdater {
             dialog.dismiss();
             startUpdate(a, r);
         });
-        int actionHeight = dp(a, 50);
-        actions.addView(later, new LinearLayout.LayoutParams(0, actionHeight, 1));
-        actions.addView(new View(a), dp(a, 12), 1);
-        actions.addView(install, new LinearLayout.LayoutParams(0, actionHeight, 1.8f));
+        // Content-sized buttons keep their 50dp minimum and can grow when text wraps at large font sizes.
+        actions.addView(later, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams installParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.8f);
+        installParams.setMarginStart(dp(a, 12));
+        actions.addView(install, installParams);
         sheet.addView(actions, MATCH_PARENT, WRAP_CONTENT);
         dialog.setContentView(sheet);
         window.setLayout(dp(a, width), WRAP_CONTENT);
@@ -329,6 +335,17 @@ final class SlateUpdater {
             .remove("download_last_bytes").remove("download_last_time").apply();
     }
 
+    /** Update APKs live in the app's private external download folder; keep only the file being fetched. */
+    private static void pruneOldPackages(File dir, File keep) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            String name = f.getName();
+            if (!f.isFile() || f.equals(keep) || !name.startsWith("SlatePort-") || !name.endsWith(".apk")) continue;
+            if (f.delete()) android.util.Log.i("SlatePortUpdate", "removed old update package " + name);
+        }
+    }
+
     private static void download(Activity a, Release r) {
         try {
             DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -341,6 +358,7 @@ final class SlateUpdater {
             if (dir == null) dir = a.getCacheDir();
             if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("无法创建下载目录");
             File dest = new File(dir, asset);
+            pruneOldPackages(dir, dest);
             if (dest.exists() && !dest.delete()) throw new Exception("无法替换旧更新包");
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(r.url));
             req.setTitle("SlatePort " + r.tag + " 更新包");
@@ -509,6 +527,10 @@ final class SlateUpdater {
                     return;
                 }
             }
+        }
+        if (p.getLong("download_id", -1) < 0 && currentDownload(a) == null) {
+            File dir = a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir != null && dir.isDirectory()) pruneOldPackages(dir, null);
         }
         poll(a);
     }

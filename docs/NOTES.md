@@ -229,6 +229,13 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **真机验收与 OTA**：把内部候选 v0.4.8/408 直接安装到 Y900（kill 旧进程但保留数据），启动后自动检查 `already latest 0.4.8`。v0.4.9 GitHub prerelease id `497607342` 创建后控制台手动检查：`found v0.4.9 (SlatePort-v0.4.9.apk)`。实机截图 `research/v049_dark_dialog_fixed.png`：深色圆角面板、标题「SlatePort 更新」、「当前版本 0.4.8 → v0.4.9」绿色高亮、说明卡片可滚动、底部两按钮文字与薄荷绿底色清楚可见；uiautomator 实测 `稍后 [1330,1795][1740,1920]`、`下载并安装 [1770,1795][2510,1920]`（高125px=50dp），均可点击。说明较长时内容在滚动区底部自然截断，可上滑阅读，不影响按钮。
 - 点击薄荷绿「下载并安装」：`download started id=134 attempt=1`，正确创建 `SlatePort-v0.4.9.apk`，进度从02:32:51启动到02:33:47完成约56秒，全程无 retry（网络此次正常）；日志 `download verified and installer opened for v0.4.9`，ZUI 安装器 `SlatePort(0.4.9)将替换当前版本，会保存所有以前的用户数据。` 两次确认后，Google Play 保护机制弹出「建议进行应用扫描」，选择「扫描应用」后结果「此应用看起来很安全」，点「安装」→ `InstallSuccessExtra`。`dumpsys package`：versionCode=409、versionName=0.4.9、lastUpdateTime=2026-12-26 02:35:31。点打开后日志 `already latest 0.4.9`，随后启动 macOS、本地 darwin 登录成功，设备最终停留在 v0.4.9 的 Apple 账户登录页（`research/v049_apple_final.png`）。**自动更新：发现→可信下载→SHA-256校验→系统安装器→覆盖升级→新版本启动，完整通过；重试分支在同日 v0.4.5→v0.4.6 过程中已真机触发验证。** 用户真实 Apple ID 仍未登录，留待用户本人输入。
 
+## 0.5.1 更新弹窗可访问性与旧安装包清理（2026-12-26 凌晨）
+
+- **GPT 修复并入**：GPT 针对真机按钮塌陷提交 `c162541`：按钮改用 `WRAP_CONTENT`（保留 minHeight 50dp/padding 可随大字体文档增高）、`actions.setBaselineAligned(false)`、去掉中间占位 View 改用 `setMarginStart(dp(12))`；说明 TextView 设 `BREAK_STRATEGY_SIMPLE` 与 `HYPHENATION_FREQUENCY_NONE`，改善长说明与英文摘要断行。大总管手工并入 main（主树已有自己的固定50dp热修与摘要过滤）。
+- **旧包清理**：`SlateUpdater.pruneOldPackages(dir, keep)` 只遍历应用私有外部下载目录，删除以 `SlatePort-` 开头且 `.apk` 结尾的旧文件；`download()` 保留当前目标，`onResume()` 在没有活动下载且没有待续传元数据时清理全部旧包并记录 `removed old update package …`。v0.5.0 内部候选（versionCode500）在 Y900 实机首次启动日志：`removed old update package SlatePort-v0.4.4.apk`、`…v0.4.6.apk`、`…v0.4.9.apk`，随后目录为空，`already latest 0.5.0`，清理真机验证通过。
+- **弹窗说明过滤**：`plainNotes()` 在遇到 Markdown 「下载」或「校验值」小标题时停止收集后续行，更新弹窗仅显示更新内容；`v0.5.1` 发布说明据此不再包含尾部下载说明。
+- **验证**：最终 main 连续两次构建 SHA-256 `b3a72b6ed83e115ee1d01f25c22cdbf736b68fe9ab497bb31edf4969960eb54f`（35,147,663 字节），73项 JVM 与 APK结构/通知/JNI/原生库检查通过。UI 实机与 OTA 见发布后记录。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。
