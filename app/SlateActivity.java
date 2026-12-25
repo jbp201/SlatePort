@@ -16,6 +16,8 @@ public final class SlateActivity extends Activity {
         MINT=0xff8ae1c4, PEACH=0xffffbf94, INK=0xff0a302c;
     private SharedPreferences prefs;
     private TextView freeText, storage, projection, versionNote, state, controls, primary, profile;
+    private LinearLayout scaleGuide;
+    private TextView scaleAdvice;
     private SeekBar budget;
     private CheckBox auto;
     private boolean wide, installed, checking;
@@ -52,6 +54,34 @@ public final class SlateActivity extends Activity {
         parent.addView(v,p);
     }
     private void flex(LinearLayout row,View v) { row.addView(v,new LinearLayout.LayoutParams(0,-2,1)); }
+    private void divider(LinearLayout parent) {
+        View rule = new View(this);
+        rule.setBackgroundColor(0x20a4b8c0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
+        params.setMargins(0, dp(16), 0, dp(10));
+        parent.addView(rule, params);
+    }
+
+    private void addScaleGuide(LinearLayout parent) {
+        scaleGuide = group(false);
+        scaleGuide.setBackground(shape(0x128ae1c4, 14));
+        scaleGuide.setPadding(dp(14), dp(12), dp(14), dp(12));
+        add(scaleGuide, label("HiDPI  ·  macOS 系统设置 → 显示器", 14, MINT, true), 0);
+        scaleAdvice = label("", 14, FG, false);
+        add(scaleGuide, scaleAdvice, 6);
+        add(scaleGuide, label("4K 下更大字号可选 1500×1000 或 1350×900。", 13, MUTED, false), 4);
+        add(parent, scaleGuide, 12);
+    }
+
+    private void updateScaleGuide(int selectedWidth, boolean native4K) {
+        boolean showGuide = selectedWidth >= 3200;
+        scaleGuide.setVisibility(showGuide ? View.VISIBLE : View.GONE);
+        if (!showGuide) return;
+
+        scaleAdvice.setText(native4K
+                ? "选 1920×1280（默认），界面放大 2×，画面依然清晰。"
+                : "界面偏小？先选「默认」。原生 4K 下的 1920×1280 对应 2× 高清缩放。");
+    }
     private void sheet(String title, String body) {
         new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("知道了",null).show();
     }
@@ -125,17 +155,24 @@ public final class SlateActivity extends Activity {
         LinearLayout bar=group(true);
         ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_launcher_foreground);
         bar.addView(logo,dp(50),dp(50)); flex(bar,label("SlatePort",22,FG,true));
-        bar.addView(action("使用说明",MUTED,v->help()));
-        bar.addView(action("控制台",MUTED,v->SlateConsole.show(this)));
-        bar.addView(action("设置",MINT,v->startActivity(new Intent(this,SettingsActivity.class))));
+        LinearLayout navigation=group(true);
+        navigation.addView(action("使用说明",MUTED,v->help()));
+        navigation.addView(action("控制台",MUTED,v->SlateConsole.show(this)));
+        navigation.addView(action("设置",MINT,v->startActivity(new Intent(this,SettingsActivity.class))));
         add(all,bar,0);
+        android.content.res.Configuration config = getResources().getConfiguration();
+        if (config.screenWidthDp < 420 * config.fontScale) add(all,navigation,2);
+        else bar.addView(navigation);
         LinearLayout body=group(wide); body.setGravity(Gravity.TOP);
         FrameLayout hero=new FrameLayout(this); hero.setBackground(shape(CARD,22)); hero.setClipToOutline(true);
         hero.addView(new CoastView(this),-1,-1);
         LinearLayout copy=group(false); int inset=dp(wide?26:20);
         copy.setPadding(inset,inset,inset,inset);
-        state=label("",13,MINT,true); add(copy,state,0);
-        add(copy,label("macOS  "+Device.MAC.version,wide?36:30,FG,true),7);
+        state=label("",13,MINT,true);
+        state.setBackground(shape(0xb30b151c, 10));
+        state.setPadding(dp(10),dp(5),dp(10),dp(5));
+        copy.addView(state, -2, -2);
+        add(copy,label("macOS  "+Device.MAC.version,wide?36:30,FG,true),12);
         add(copy,label("MacBook Air  ·  "+Device.MAC.build+"  /  实验版",14,0xffd1e1e3,false),4);
         copy.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
         primary=action("",INK,v->startMac()); primary.setTextSize(16); primary.setMinHeight(dp(50));
@@ -161,14 +198,15 @@ public final class SlateActivity extends Activity {
         });
         freeText=label("",13,MUTED,false); add(options,freeText,1);
         projection=label("",13,MUTED,false); add(options,projection,6);
-        View line=new View(this); line.setBackgroundColor(0x24ffffff);
-        LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,dp(1)); divider.setMargins(0,dp(17),0,dp(10)); options.addView(line,divider);
-        LinearLayout display=group(true); flex(display,label("桌面显示",16,FG,true));
+        divider(options);
+        LinearLayout display=group(true); flex(display,label("桌面显示",18,FG,true));
         controls=action("",MINT,v->controls()); display.addView(controls); add(options,display,0);
-        profile=label("",13,MUTED,false); add(options,profile,0);
-        LinearLayout versions=group(true); flex(versions,label("Apple 版本目录",16,FG,true));
-        versions.addView(action("检查版本",MINT,v->checkVersion())); add(options,versions,8);
-        versionNote=label("仅安装当前引擎支持的版本。",13,MUTED,false); add(options,versionNote,0);
+        profile=label("",13,MUTED,false); add(options,profile,4);
+        addScaleGuide(options);
+        divider(options);
+        LinearLayout versions=group(true); flex(versions,label("Apple 版本目录",18,FG,true));
+        versions.addView(action("检查版本",MINT,v->checkVersion())); add(options,versions,0);
+        versionNote=label("仅安装当前引擎支持的版本。",13,MUTED,false); add(options,versionNote,4);
         versionNote.setOnClickListener(v->{ if(latest!=null) showLatest(); else checkVersion(); });
         auto=new CheckBox(this); auto.setText("通过向导后自动下载并启动"); auto.setTextSize(14); auto.setMinHeight(dp(44));
         auto.setTextColor(FG); auto.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
@@ -178,7 +216,7 @@ public final class SlateActivity extends Activity {
         LinearLayout files=group(true);
         files.addView(action("Mac 下载目录",MINT,v->MacApps.downloads(this)));
         files.addView(action("导入 DMG",MINT,v->MacApps.choose(this)));
-        add(options,files,0);
+        add(options,files,10);
         actions=files;
         if(wide) {
             body.addView(hero,new LinearLayout.LayoutParams(0,-1,1.15f));
@@ -231,7 +269,7 @@ public final class SlateActivity extends Activity {
     private void refreshPlan() {
         storage.setText(SpaceGuard.budget(this)+" GiB");
         long room=Plan.remaining(free,used,SpaceGuard.budget(this));
-        freeText.setText("平板可用 "+SpaceGuard.size(free)+"   ·   已用 "+SpaceGuard.size(used));
+        freeText.setText("平板可用 "+SpaceGuard.size(free)+"   ·   应用已用 "+SpaceGuard.size(used));
         boolean fits=installed || room>=peak;
         projection.setTextColor(fits&&room>0?MUTED:PEACH);
         projection.setText(used<0?"无法测量应用用量，暂停新下载。":installed?"预算内还可使用 "+SpaceGuard.size(room)+"，为安卓保留 8 GiB 余量。":
@@ -240,12 +278,18 @@ public final class SlateActivity extends Activity {
         int[] dm=Device.macLocalDisplayMetrics(this);
         int[] geom=MacDesktop.resolveLocalGeometry(width,dm[0],dm[1],dm[2]);
         controls.setText(resolutionName()+"   ›");
-        profile.setText("下次冷启动桌面 "+geom[0]+" × "+geom[1]+" px"+(savedWidth()==0?"，根据温度和电量自动选择。":"。")+
-            (installed?"更改已运行的 macOS 分辨率时，启动会提示重启。":""));
+        int selected = savedWidth();
+        boolean native4K = geom[0] == Plan.NATIVE_WIDTH && geom[1] == 2560;
+        String pixels = native4K ? "原生像素" : "桌面像素";
+        profile.setText(pixels+"  "+geom[0]+" × "+geom[1]+" px"+
+                (selected==0 ? "  ·  随温度和电量调整" : "")+
+                (installed ? "，更改后重启 macOS 生效。" : "，下次启动生效。"));
+        updateScaleGuide(selected, native4K);
     }
     private void checkVersion() {
         if (checking) return;
-        checking=true; versionNote.setText("正在查询 Apple 的公开版本目录…");
+        checking=true; versionNote.setTextColor(MUTED);
+        versionNote.setText("正在查询 Apple 的公开版本目录…");
         new Thread(()->{
             Catalog entry=null;
             try { entry=Catalog.check(Device.MAC.model); } catch (Exception unavailable) { /* offline */ }
