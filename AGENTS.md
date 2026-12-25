@@ -1,0 +1,91 @@
+# AGENTS.md — SlatePort 维护与协作手册
+
+本文件是接手本仓库的代理与维护者的第一入口。完整现状、验证证据、技术债和路线图见
+[docs/HANDOVER.md](docs/HANDOVER.md)。
+
+## 角色与分工
+
+以下分工由项目所有者于 2026-12-25 指定，在后续会话中持续有效。
+
+- **大总管（项目负责人）**：DeepSeek Harness 会话中的 Bai。负责需求拆解、优先级、任务单、
+  上下文准备、验收、本地实现与修复、构建发布、文档记录、GitHub 操作和实机验证；对最终交付负责。
+  安全审查挡住而 GPT 不做的部分，由大总管直接完成，不反复要求 GPT 越过其自身审查。
+- **攻坚工程师**：ChatGPT 6.3 Astra，运行在桌面端 Codex 应用里，推理强度选 **极高**。
+  适合交给它的工作：需要长时间推理或攻坚的架构设计、上游大版本迁移与补丁重写、
+  `ikernel`/JNI/GPU/网络等底层根因分析、性能剖析、复杂兼容性问题和难复现缺陷的方案。
+  通过电脑操作驱动该应用；它在 CUA 应用列表中的 identity 显示为 `OpenAI.Codex_2p2nqsd0c76g0!App`
+  （displayName「ChatGPT」）。**优先复用已有项目上下文的对话**：标题以
+  「我如果要给联想y900 13寸 16+512g系统刷双系统…」开头的那一条；它知道 0.1.0 → 0.2.0 与
+  ChatGPT Mac 验证的前因后果。给 GPT 的任务单要写清：工作目录 `E:\ai\21\SlatePort`、
+  目标与验收标准、必须遵守的约束、可参考的上游树、交付形式（补丁/提交/分析报告）。
+- **同一时间只允许一个写者**。GPT 在改仓库时，大总管不改同一批文件；GPT 交付后由大总管
+  审查 diff、跑构建与测试、在模拟器/实机验证后才接受。委派与验收结论写入
+  [docs/HANDOVER.md](docs/HANDOVER.md) 的任务日志。
+- **GitHub**：账号登录在 Edge 浏览器中。本机没有 `gh` CLI，也没有 `GH_TOKEN` 环境变量；
+  `git push` 若无法非交互认证，就用电脑操作已登录的 Edge 完成推送、Release 或设置修改。
+  不读取或导出浏览器 Cookie、密码、令牌。远端为 `https://github.com/jbp201/SlatePort.git`。
+- **设备**：当前电脑没有连接 ADB 设备。所有者会在之后把联想 Y900 13（TB522FU，Android 17）
+  接到电脑。接入前只做 JVM 测试、构建与本地 AVD 验证；接入后先 `adb devices -l` 确认，
+  再按 [docs/HANDOVER.md](docs/HANDOVER.md) 的实机清单取证。不得在无证据时声称实机通过。
+
+## 项目速览
+
+SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于 tiann/iDroid v0.12.0
+（GPL-3.0-or-later，保留上游商标声明），独立包名 `io.github.jbp201.slateport`、自绘界面、
+独立图标/启动图与本地测试签名，可与上游共存。应用不包含任何 Apple 固件。
+
+- 入口：`SlateActivity`；向导：上游 `SetupActivity` 经 `SlateFlow`/`SpaceGuard` 改造；
+  启动：上游 `MainActivity`；图形帧回调经生成的 JNI 桥转回新包名下的 `DisplayLink`。
+- `tools/build.py`：下载并校验固定 SHA-256 的 v0.12.0 源码与配套 APK，把上游 `app/` 解到
+  `build/app`，按精确字符串锚点打补丁、改包名/品牌、生成 JNI 桥，再用 SDK 工具链
+  `aapt2`/`javac`/D8/`zipalign`/`apksigner` 打包签名。任一锚点不是恰好出现一次就中止。
+- `app/*.java`：SlatePort 自有代码（启动页与资源预算、显示档位、目录查询、平板输入面板、
+  网络诊断、默认简体中文种子等），构建时复制进生成的包。
+- `tests/PlanTest.java`：纯 JVM 测试（空间/自动下载/分辨率/版本/目录解析/XML 防护/笔键/
+  语言种子）；`tools/test.py` 另外检查已构建 APK 的结构、运行时库哈希、许可证与 JNI 桥。
+- 版本：`0.2.0`（versionCode 200）。公开 Release v0.2.0 的 APK SHA-256 为
+  `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3`。
+
+## 常用命令
+
+```powershell
+Set-Location E:\ai\21\SlatePort
+python tools/build.py                       # 约 23 秒；产物 dist\SlatePort-v<版本>.apk
+python tools/test.py                        # JVM 测试 + 对现有 dist APK 的结构检查
+python tools/test.py E:\ai\21\research\catalog.xml   # 额外用本地 Apple 目录样本验证解析
+git status --short; git log --oneline -5
+adb devices -l                              # 目前为空；实机接入后使用
+```
+
+工具链由环境变量提供：`ANDROID_HOME`（Platform 37 与 Build Tools 36.1.0）、JDK 17 的
+`java/javac/jar/keytool`、Python 3。本地 AVD 在 `E:\ai\21\research\avd`（`SlateTest`，
+x86_64 API 36.1，3 GiB RAM，6 GiB data，1440×960@240dpi，software GPU），启动前设
+`ANDROID_AVD_HOME=E:\ai\21\research\avd`，模拟器可执行文件在 `%ANDROID_HOME%\emulator\emulator.exe`。
+当前没有运行中的模拟器。
+
+## 硬约束
+
+1. **先读再改**：改文件前用读取工具看当前内容；重要改动前跑一次 `git status` 和测试基线。
+2. **构建与测试门禁**：任何纳入主干的改动至少通过 `python tools/build.py` 与
+   `python tools/test.py <目录样本>`。涉及界面/设备行为的改动还须 AVD 或 Y900 实测并留证据。
+3. **不破坏发布链**：`.cache/local.p12` 是本地测试签名密钥（勿提交、勿外传、勿删除；
+   v0.1.0 与 v0.2.0 都用它签名，删掉或更换将无法覆盖安装保留数据）。发布需同步更新版本号、
+   `NOTICE.md`、`README.md`、`docs/NOTES.md`、标签、Release 附件与校验值；已发布附件不静默替换。
+4. **许可证与上游红线**：继续遵守 GPL-3.0-or-later 与上游 `docs/UPSTREAM-TRADEMARKS.md`；
+   APK 内保留 `assets/SlatePort-NOTICE.md`、`assets/NOTICES.txt`；不提交 Apple 固件、解密
+   产物、密钥、账户数据或设备日志；`research/` 是工作区证据，不属于仓库，严禁提交其中大文件。
+5. **补丁锚点**：`tools/build.py` 的 `sub()` 要求锚点在上游文件中恰好出现一次。升级上游时
+   逐条核对并说明每条补丁在新版是否仍必要，禁止用模糊匹配掩盖漂移。
+6. **事实边界**：未在真机/模拟器验证的结论标注「待验证」，已知限制以 `docs/NOTES.md` 为准。
+7. **文档语言**：仓库文档与任务日志用简体中文；代码标识符、命令、路径、错误串保持原样。
+
+## 上游与参考树
+
+- 构建只使用 `.cache/source.zip`（v0.12.0 标签源码，SHA-256 `9f4b2198…ccc2f`）与
+  `.cache/engine.apk`（v0.12.0 官方 APK，SHA-256 `3990d036…sada8`），两者由 `build.py` 校验。
+- `E:\ai\21\upstream-idroid`：浅克隆的上游 main，当前 HEAD `a576161`（2026-12-25 15:30 +0800）。
+- `E:\ai\21\research\iDroid-efeddd5941aee0328b7cb70bcfdb78303b33244f` 与
+  `research\beta-source.zip`：上游较新的快照（对应 beta APK `0.12.0-281-gefeddd59`），仅作升级研究。
+- 2026-12-25 接管审计：`build.py` 的 18 条字面 `sub` 锚点在 v0.12.0 中 18/18 唯一匹配；在
+  `efeddd5` 与 `a576161` 中均为 15/18，3 条失败全部位于 `MainActivity.java` 的输入设备监听
+  区域；同时上游新版已原生加入 `macControls.inputDeviceRemoved(id)`。升级时须重写该部分补丁。

@@ -1,0 +1,237 @@
+# 接管手册：现状、验证基线、路线图与分工
+
+更新：2026-12-25（大总管接管首日）。本文件随工作推进更新，是项目的运营总账。
+
+## 1. 一句话定位
+
+SlatePort 把上游 iDroid v0.12.0 改造成「面向联想拯救者 Y900 13 的 macOS 实验环境」：
+在普通 Android 应用沙盒里运行 macOS 27.2.1（26B131，MacBookAir10,1）用户空间，不刷机、
+不 Root、不动分区。差异集中在 Android 侧入口与体验：独立包名/图标/启动图、空间预算、
+自适应显示宽度、官方版本目录查询、简体中文首装偏好、平板外设面板、网络诊断与失效刷新。
+引擎（`libikernel.so` 等原生库与资产）沿用官方 v0.12.0 APK，未改动。
+
+发行状态（2026-12-25 夜核对 GitHub API）：公开仓库 `jbp201/SlatePort`，`main` 在
+`e95dbd0`；两个预发布版本：
+
+| 版本 | 标签/提交 | 发布说明 | APK SHA-256（已与 Release 资产及本地 dist 核对一致） |
+| --- | --- | --- | --- |
+| v0.2.0 | tag `443dd2a` | 简体中文默认、外设移除释放、网络刷新与诊断（其后 `e95dbd0` 补入 ChatGPT Mac 验证记录） | `8fe8545267d6361ca9561964bf60066974a27624556cb1c0f5cefd73f4e2ccf3` |
+| v0.1.0 | tag `701a5a5` | 首个 Y900 13 实验版 | `08b4889e5b895147a2eea54d1609c452ac2fa62b75b8807dc5e28e20e5233f31` |
+
+上游最新正式 Release 仍为 v0.12.0（2026-12-22 发布）；上游 main 已有更新提交（见 §5）。
+
+## 2. 工作区地图与事实源
+
+| 位置 | 性质 | 说明 |
+| --- | --- | --- |
+| `E:\ai\21\SlatePort` | 唯一生产仓库 | git `main`，远端 `https://github.com/jbp201/SlatePort.git`；构建缓存 `.cache/`、输出 `build/`、`dist/` 均被忽略 |
+| `E:\ai\21\upstream-idroid` | 只读参考 | 上游 main 浅克隆，HEAD `a576161`（2026-12-25 15:30:46 +0800），仅一个提交、无标签 |
+| `E:\ai\21\research` | 证据仓（不入库） | 上游 v0.12.0 解包树、上游快照 `efeddd5`、beta APK/源码、Apple 目录样本 `catalog.xml`、ChatGPT Mac 安装包、AVD、截图与日志；含 747 MB ZIP、78 MB DMG 等大文件 |
+| GitHub Releases | 发布事实源 | v0.2.0 资产摘要与本地 dist 完全一致（APK 34,860,943 字节）；已用 API 核对 |
+
+构建输入是固定哈希的两份缓存：`source.zip`（v0.12.0 标签源码 `9f4b2198…ccc2f`）与
+`engine.apk`（官方 v0.12.0 APK `3990d036…sada8`）。`research/` 里的 beta 不是构建输入。
+
+## 3. 架构与代码地图
+
+### 3.1 构建管线 `tools/build.py`
+
+1. `fetch()` 校验/下载 `source.zip` 与 `engine.apk` 到 `.cache/`；每次构建都复核 SHA-256。
+2. `overlay(source)`：把源码 zip 中的 `app/` 解到 `build/app`；将 `dev.idroid.panel` 源码目录
+   整体改名为 `io.github.jbp201.slateport`，并对其余源码/资源做包名与品牌文本替换。
+3. 对上游 `app/` 做精确锚点补丁（`sub()`：旧串必须恰好出现一次，否则中止）：
+   - `AndroidManifest.xml`：解锁方向、把启动入口 intent-filter 移给导出的 `SlateActivity`；
+   - `Device.java`：默认与唯一可选设备收敛为 `MAC`；
+   - `SetupActivity.java` / `Setup.java`：接入 `SlateFlow` 自动下载/直达逻辑与 `SpaceGuard`；
+   - `FirmwareInstall.java`：全新暂存树首次启动前写入简体中文偏好（`MacDefaults.seed`）；
+   - `MacApps.java`：解包 DMG 前做双倍空间检查（`SpaceGuard.canExtract`）；
+   - `NetworkLink.java` / `MainActivity.java`：回前台重采样网络、补丁输入设备移除释放、
+     输入设备变更转发给 `MacControls.updateHardwareKeyboard`；
+   - `PanelView.java`：手写笔在 macOS 表面按绝对指针处理（`handleMacPen`/`PenButtons`）；
+   - `UpdateSite`/`UpdateCheck`/`SettingsActivity`/`ExitReport`：更新源与品牌指向本项目；
+   - 启动时静默更新检查改为仅在设置中显式触发。
+4. `bridge()`：`DisplayLink`、`VideoFrames`、`CameraYuv`、`AvcProtocol` 四个仅含 JNI 声明的类
+   必须保留 `dev.idroid.panel` 原生 ABI；生成同名新包 `dev.idroid.panel.*` 壳类转发到新包实现，
+   并把 `DisplayLink.onLayerShown/onFrameSize` 回调接回新包。
+5. 复制 `app/*.java` 与自绘图标 `mark.xml` 到生成的 `app/`。
+6. `aapt2 compile/link` → `javac --release 8`（hidden-api stubs、主源码、SDK 依赖 jar）→
+   `jar` → D8（min-api 26）→ 以 `app.apk` 为底追加 `classes*.dex`、引擎 APK 中全部
+   `lib/arm64-v8a/` 与 `assets/`（跳过 `assets/share/` 上游 iOS 助手）及 `assets/SlatePort-NOTICE.md`
+   → `zipalign` → `apksigner`（v2/v3，本地密钥 `.cache/local.p12`）→ 打印 APK 路径与 SHA-256。
+
+### 3.2 SlatePort 自有模块 `app/`
+
+| 文件 | 职责与要点 |
+| --- | --- |
+| `SlateActivity.java` | 自绘启动页：状态卡、空间预算滑块（64–384 GiB，步进 8）、空间投影、显示档位、目录查询、自动下载开关、Mac 下载目录/DMG 导入入口、输入设备与网络诊断入口；宽屏双栏/窄屏单栏；`onResume` 刷新全部状态 |
+| `Plan.java` | 纯策略：`remaining(free,used,gib)` 在真实余量、用户预算和 8 GiB 宿主保留量之间取最小；`required(peak,download,have)` 安装缺口；`auto()` 自动下载条件；`resolution()` 按热状态/省电/低电量/充电选 1280/1600/1920；`version()` 语义化比较 |
+| `SpaceGuard.java` | 以每 UID 的 `StorageStatsManager` 数据量计已用（失败返回 -1 并暂停新下载）；包装 `Setup.freeStorage`/`available`：余量扣除预算约束与 8 GiB 保留；`canExtract` 要求 DMG 体积 ≤ 可用余量一半 |
+| `Catalog.java` | 读取 Apple 公开恢复镜像 plist（HTTPS，9/10 秒超时，禁重定向，4 MB 上限）；SAX 解析并拒绝 `<!ENTITY`；仅接受 `https://updates.cdn-apple.com/.../UniversalMac_<ver>_<build>_Restore.ipsw` 且无 query/fragment/`..`；按 `Plan.version` 取该机型最新项；只用于查询/另存 IPSW，不改变运行版本 |
+| `SlateFlow.java` | 自动下载与直达：仅当 intent 带 `AUTO`、设备为 MAC、非计费网络已验证、固件未就绪、无任务在跑、余量足够才启动 `DownloadService`；`ready()` 在安装完成且无 phantom 状态时直达 `MainActivity` 并标记完成；不注册开机广播、不静默重试 |
+| `MacDefaults.java` | 安装暂存阶段在 `Users/darwin/Library/Preferences/.GlobalPreferences.plist` 不存在时原子写入 `zh-Hans-CN`/`zh_CN` 默认值；已有偏好绝不覆盖；校验真实路径防止符号链接逃逸 |
+| `TabletInput.java` | `InputManager.InputDeviceListener` 监听外设热插拔，展示键盘/触控板/鼠标/笔能力并切换内屏手指模式（触屏/相对触控板/绝对鼠标，`MacTouchMode` 上游枚举）；不记录按键与设备 ID |
+| `ConnectivityTest.java` | 刷新宿主网络后对 `www.apple.com`、`apps.apple.com`、`github.com` 做 DNS + HTTPS HEAD，展示状态与网络切换提示；仅反映 Android 侧连通性 |
+| `PenButtons.java` | `MotionEvent` 笔主/次按键位（32/64）到 macOS 鼠标键掩码的纯函数 |
+| `CoastView.java` | 无位图、无动画循环的矢量暮色海岸背景 |
+| `BootAnimation.java` | 应用图标/启动动画几何常量，配合 `mark.xml` |
+| `tools/test.py` | JVM 编译并运行 `PlanTest`（40 例），APK 存在时再检查 zip 完整性/去重/无固件与密钥后缀、四个原生库与官方 APK 字节一致、许可证文件、dex 中入口类与 `MacBookAir10,1`、并确认旧的 `MainActivity` 已不在新包名下 |
+
+### 3.3 验证覆盖
+
+- JVM 单元：空间、部分下载、温控、低电量、自动下载条件、版本排序、错误机型、异常地址、
+  XXE/实体拒绝、目录解析、笔键、语言种子（不覆盖已有文件）。
+- APK 结构：zip 完整性、原生库哈希、入口/dex、许可证、JNI 桥。
+- 历史 Android 16 模拟器：安装、冷启动、横屏、空间不足、预算调节、显示模式、目录请求
+  （ README 配图来源，低容量 AVD）。
+- Y900 13 实机（TB522FU，16 GB，Android 17，Linux 6.6.139，Bootloader 锁定、green 验证）：
+  v0.1.0 首装、登录、Finder/终端/计算器/Safari、文件读写、返回重进保留窗口；v0.2.0
+  覆盖升级保留系统、中文界面、键盘套字母键+触控板识别与移除释放；
+  ChatGPT Mac 26.1218.51550（ARM64）两次启动到登录页、退出重开正常。详见 `docs/NOTES.md`。
+- 未验证/待用户设备：ChatGPT 登录与对话、长时间运行、完整关机冷重启后再次进入、
+  系统升级、系统级 Apple 账户、第三方应用兼容性、手写笔实物、外接鼠标、多指手势、
+  系统组合键；App Store/音乐/系统 Apple 账户不可用为已知限制。
+
+## 4. 接管基线（2026-12-25 实测）
+
+| 项目 | 结果 |
+| --- | --- |
+| 工具链 | Python 3、Microsoft OpenJDK 17.0.18.8、Android SDK（Platform 37、Build Tools 36.1.0）、Android Emulator 36.4.10.0、adb |
+| 设备 | `adb devices -l` 为空；无运行中的模拟器/emulator 进程；AVD `SlateTest` 位于 `research\avd` |
+| `git status` | 接管开始时干净，`main` 与 `origin/main` 均在 `e95dbd0` |
+| 单测 | `python tools/test.py E:\ai\21\research\catalog.xml` → `Apple retail catalog: 27.3.1 (26C91)`、`40 cases passed`、`APK structure, notices, runtime hashes and JNI bridge passed` |
+| 发布物 | 接管时本地 v0.2.0/v0.1.0 APK 的 SHA-256 与 GitHub Release 资产摘要一致；两者与 `.cache/local.p12` 的签名证书 SHA-256 均为 `2f97bd38a3eced109fafaa6381d599f761b21c543c64ab26acac092810622db0` |
+| 原始构建 | `python tools/build.py` 约 23 秒成功；重构建 APK 与已发布 v0.2.0 **内容完全一致**（100 个条目名称/顺序/CRC 全同、签名证书相同），仅 51 个追加条目的 ZIP 时间戳取当前时钟，导致字节级 SHA 不同（重构 `687cc29c…3d63` vs 发布 `8fe85452…ccf3`） |
+| 可复现优化（本次） | `tools/build.py` 为所有追加条目固定 ZIP 时间 `(1980,1,1,0,0,0)`；连续两次构建得到同一 SHA-256 `88cf6d50134d25d4994781090ba4e25b3e18c569f8164b83326e5aee7e53a08c`；与已发布 v0.2.0 相比仍为 100 条目 CRC 全同、证书相同，单测与 APK 结构检查通过 |
+| `tools/test.py`（本次） | 从 `tools/build.py` 读取 `VERSION`，不再硬编码 `dist/SlatePort-v0.2.0.apk` |
+
+说明：已发布的 v0.2.0 资产是旧脚本产物，其时间戳含构建当时时钟，无法复原为同一字节哈希；
+新脚本从下一次构建起字节级可复现，语义内容与 v0.2.0 相同（NOTICE/README 未改）。验证后
+`dist\SlatePort-v0.2.0.apk` 已恢复为已发布资产（与 `SHA256SUMS-v0.2.0.txt` 一致），确定性
+重构建件另存为 `dist\SlatePort-v0.2.0-repro-88cf6d50.apk`；重新运行 `tools/build.py` 会
+覆盖同名主产物为确定性哈希（版本号未变时）。
+
+## 5. 技术债与风险清单（有证据）
+
+1. **上游漂移（升级主阻力）**：`build.py` 固定 v0.12.0，而上游 main 已有 281+ 提交的
+   beta（`0.12.0-281-gefeddd59`）与另一检出 `a576161`。18 条字面锚点在固定版本 18/18 唯一；
+   在新版快照与 `a576161` 上 15/18，失败 3 条均在 `MainActivity.java`：
+   `if (!watch && !mac) {`（注册/反注册监听两处）与 `onInputDeviceRemoved(int id)` 原实现。
+   新版上游已统一为 `if (!watch)` 注册，并在监听器内原生调用
+   `macControls.inputDeviceRemoved(id)`、`inputDevicesChanged()` 遇 `mac` 提前返回；
+   因此升级时不是简单换锚点，而要判断 SlatePort 的「释放全部按键 + cancelTouches +
+   updateHardwareKeyboard」逻辑哪些已被上游取代、哪些仍需保留。原生声明数量与
+   `DisplayLink` 两个回调在新旧版本一致（13+3+1+1）。
+2. **版本/声明多源**：`tools/build.py` 的 `VERSION="0.2.0"`、`--version-code 200`、
+   `NOTICE.md` 首行 `# SlatePort 0.1.0`、README 发布链接与说明、`SHA256SUMS-v0.2.0.txt`
+   各自维护。`NOTICE.md` 标题滞后是已确认缺陷；它被打进 APK 的
+   `assets/SlatePort-NOTICE.md`，修改会改变产物，应与下一次版本号一起修。
+3. **无 CI**：仓库没有 `tools/build.py`/`test.py` 的自动门禁（上游有工作流，本项目没有）。
+   `tools/test.py` 在 dist 缺失时静默跳过 APK 结构检查，只跑 JVM；传入错误目录样本时直接
+   Python traceback。需要 CI 与更清晰的报错。
+4. **覆盖缺口**：Android 侧交互（`SlateActivity`、`SlateFlow`、`SpaceGuard`、`TabletInput`、
+   `ConnectivityTest` 及补丁后的 `MainActivity`/`NetworkLink`/`PanelView`/`MacDefaults`
+   安装路径）主要靠人工模拟器/实机验证，缺自动化 smoke 与日志证据归档规范。
+5. **产品限制（设计边界，非缺陷）**：空间预算为软限制；DMG 双倍余量只是估算；系统级
+   Apple 账户/App Store/音乐不可用；ChatGPT 客户端仅验证到登录页；手写笔无压感/倾角；
+   蓝牙在 macOS 关闭（上游已知）；网络可达不代表 Apple 服务认证通过。
+6. **环境注意**：本机访问 github.com 曾间歇 Connection reset；`git ls-remote origin` 曾挂起
+   等待凭据。写操作改走 Edge 已登录会话或先确认 git 凭据可用。`.cache/local.p12` 为测试
+   密钥且是唯一能覆盖升级已装版本的签名私钥；`.gitignore` 已忽略 `*.p12`、`*.apk`、`dist/` 等。
+
+## 6. 路线图与任务队列
+
+标记：`[x]` 本次已完成；`[ ]` 待办。优先顺序 P0 → P3；任何需要真机的项在设备接入前不阻塞
+P0/P1 的本地工作。
+
+### P0 工程基线与发布卫生（无需真机）
+- [x] 基线审计与测试复跑；记录发布资产/签名指纹。
+- [x] 字节级可复现构建（ZIP 时间戳归一化），两次构建同哈希。
+- [x] `tools/test.py` 版本号改为从 `tools/build.py` 读取。
+- [ ] 下一版本统一版本源：`VERSION`、versionCode、`NOTICE.md` 标题、README、校验文件；
+      可加 `tools/release.py` 生成校验并核对 APK 内嵌 NOTICE 版本。
+- [ ] 增加 GitHub Actions（或本地 `tools/check.py`）：构建、单测、APK 结构、连续两次构建
+      哈希一致；无 dist 时明确失败/跳过原因。
+- [ ] 增加上游锚点兼容性自检（对候选上游快照逐条报告匹配数），并把结论写入升级 PR 说明。
+
+### P1 上游升级与引擎攻坚（可先本地/模拟器，真机后补齐）
+- [ ] 以 `efeddd5` / `a576161` 为候选，交给 GPT 6.3 Astra 极高模式做迁移设计与
+      `MainActivity` 输入补丁重写；大总管审查并适配 `build.py` 锚点。
+- [ ] 决定升级基线：等上游新正式版 Release，或固定某个 main 提交并同时固定配套引擎 APK
+      的 URL/SHA-256（`research/beta.apk` 仅作参考，不入库）。
+- [ ] 升级后重跑全部 JVM/结构测试；AVD smoke；Y900 接入后覆盖安装，保留已装 macOS 与
+      ChatGPT 数据，逐项回归 §3.3 清单。
+- [ ] 评估上游新功能中与 SlatePort 定位相关的改进（例如输入设备处理、macOS 侧修复），
+      只采纳能验证的项；保留 v0.12.0 固定输入作为回滚点。
+
+### P2 体验优化（P0/P1 稳定后，逐项小步交付）
+- [ ] 启动页状态更精确（目录查询结果缓存/失败重试、存储投影文案边界、DMG 导入进度与失败恢复）。
+- [ ] 外设与显示：基于实机反馈调优指针、触控板、手写笔与显示档位；在未实测前不宣称支持。
+- [ ] 自动化 smoke：基于 AVD 的安装/冷启动/横竖屏截图与关键控件断言，产物入 `research/` 证据。
+- [ ] 开发者文档：贡献指南、发布 checklist、故障排查（模拟器/设备/adb）。
+
+### P3 需要用户接入 Y900 13 后
+- [ ] `adb devices -l` 确认 TB522FU；记录 Android 版本、当前安装版本与签名；`adb install -r`
+      覆盖安装新构建，**禁止卸载**（会清空 macOS 数据）。
+- [ ] ChatGPT Mac：用户自行登录后验证对话、长时间运行；记录版本/构建号与结果。
+- [ ] 完整关机冷重启、网络切换、App Store/账户限制复测；外接鼠标、手写笔压感（当前不支持）、
+      多指手势、系统组合键的实物结果。
+- [ ] 每次实机验证后更新 `docs/NOTES.md`，附构建 SHA-256、操作、观察与失败分支。
+
+## 7. 分工、协作与任务日志
+
+### 7.1 常设分工（用户 2026-12-25 指定）
+
+| 角色 | 承担者 | 负责 | 不负责/边界 |
+| --- | --- | --- | --- |
+| 大总管 | DeepSeek Harness 的 Bai（本会话） | 全局规划与优先级、任务拆解、上下文包、验收、自有代码/构建工具/文档、GitHub 发布、ADB/模拟器验证、风险把关；**GPT 因安全审查不做的项目内任务由大总管直接完成** | 不在 GPT 写入期间并发改同一批文件；不把未验证项写成已通过 |
+| 攻坚工程师 | ChatGPT 6.3 Astra（Codex 桌面端，推理强度「极高」） | 难而需要长推理的任务：上游升级与补丁重写、底层/内核/JNI/GPU/网络根因、性能剖析、复杂兼容性方案、代码审查；产出补丁/提交/分析报告 | 任务须由大总管整合与验收；其因安全审查拒绝的事项交回大总管，不绕过其审查 |
+| 项目所有者 | 用户 | 方向与授权、提供设备与账号环境、最终验收 | 设备由用户在之后接入；GitHub 账号已在 Edge 登录 |
+
+### 7.2 给 GPT 派活的协议
+
+1. **入口**：电脑操作桌面端 Codex 应用；CUA 列表 identity `OpenAI.Codex_2p2nqsd0c76g0!App`
+   （displayName ChatGPT）。接管检查时其窗口最小化/离屏（bounds 为负），发送任务前需先恢复并
+   确认当前界面；不要凭旧截图盲点。确认界面中已选 **极高** 推理强度（参考用户截图底部模型
+   选择区与左侧会话列表）。
+2. **优先会话**：左侧「双系统」分组中的「我如果要给联想y900 13寸 16+512g系统刷双系统…」
+   对话（顶部标题即此前项目的连续上下文）；新任务先在该会话里接着做，必要时才新开线程，
+   新线程需附上手上下文摘要。
+3. **任务单模板**（大总管发出）：
+   - 背景：当前仓库/分支/HEAD、已验证事实、相关文件路径；
+   - 目标：单一可验收结果；必须满足的行为与回归项；
+   - 约束：GPL/不提交固件与密钥/只动哪些文件/不要动 dist 与 research/不改发布资产；
+   - 交付：commit 或补丁 + 修改文件列表 + 自测命令与结果 + 未解决风险；
+   - 回报：完成后由大总管 review、构建、测试、必要时实机验证，再决定合并与发布。
+4. **并发规则**：GPT 执行期间大总管可做只读分析或无关文件，但不写同一仓库文件；任务
+   结束后读取 `git status`/`git log` 与 diff 验收。若 GPT 被安全审查挡住，记录原任务，
+   由大总管直接实现。
+5. **电脑操作注意**：用户可能在用电脑；发送消息/点击输入框属于接管该窗口，操作前说明
+   正在接管 Codex 窗口；若用户回到该窗口或出现活动提示则停下确认。Edge 仅用于 GitHub 写操作。
+
+### 7.3 任务日志
+
+| 日期 | 任务 | 执行者 | 状态/结果 |
+| --- | --- | --- | --- |
+| 2026-12-25 | 项目审阅、基线测试、发布哈希/签名核对、上游锚点兼容性审计 | 大总管 | 完成，见 §4/§5 |
+| 2026-12-25 | 可复现构建改造 + test.py 版本动态读取 | 大总管 | 完成并提交 `49d1f51`；两次构建同哈希 `88cf6d50…a08c`，测试通过 |
+| 2026-12-25 | 接管手册、协作分工、AGENTS.md | 大总管 | 完成并提交（本次文档提交） |
+| 待设备接入 | Y900 13 实机回归与 ChatGPT 登录/对话验证 | 大总管（用户配合接线/登录） | 待办 |
+
+## 8. 发布清单（下次版本照此执行）
+
+1. 全量测试 + 确定性构建两次比对；模拟器/实机按改动范围验证并更新 `docs/NOTES.md`。
+2. 更新 `tools/build.py` 的 `VERSION` 与 `--version-code`（只增不减），同步 `NOTICE.md`
+   标题/变更说明、README 版本与链接、docs 中版本号；检查内嵌 NOTICE。
+3. 提交并打标签；推送到 `origin/main`（git 或 Edge 已登录会话）；在 GitHub 创建 Release
+   （预发布），上传 APK、上游源码包与 `SHA256SUMS-<tag>.txt`，写明校验值、已知限制与
+   GPL/来源说明；不替换旧附件。
+4. 记录新 APK SHA-256、证书指纹与实机结果到本文件任务日志；保留 `.cache/local.p12` 离线备份。
+
+## 9. 已知限制与安全边界（引用 `docs/NOTES.md`）
+
+- 仅在应用沙盒内运行用户空间，不提供完整虚拟机安全隔离；勿输入重要 Apple 凭据或保存私密资料。
+- Apple 软件许可通常仅允许在 Apple 品牌硬件运行；能下载不等于取得许可；项目不包含 macOS。
+- 实机记录只来自单台 Y900 13 和有限次数验证；App Store、音乐、系统级 Apple 账户不支持是
+  上游/平台现状，不作为待修 bug 承诺。
+- 本仓库是 GPL-3.0-or-later 衍生作品；保留上游商标声明，不暗示 Apple、联想、Google、iDroid
+  团队背书。发布必须附带对应源码与许可声明。

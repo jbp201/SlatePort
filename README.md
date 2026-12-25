@@ -41,3 +41,5 @@ python tools/test.py
 构建器下载固定的上游源码及配套 APK，校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层，复用原版未改动的 ARM64 运行库和支持文件。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.2.0.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
+
+维护者与协作代理请先读 [AGENTS.md](AGENTS.md) 和[接管手册](docs/HANDOVER.md)。
