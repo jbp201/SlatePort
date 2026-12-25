@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build SlatePort from pinned Android sources and the matching upstream runtime."""
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
 import os
 import re
@@ -23,6 +23,16 @@ SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
           "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8")
+# Reproducible archive entries. aapt2 already stamps its own output this way;
+# files added here used to carry the wall clock, changing the APK hash per run.
+ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+
+
+def add(dst, name, data, compress=ZIP_DEFLATED, attr=0o644 << 16):
+    info = ZipInfo(name, ZIP_DATE)
+    info.compress_type = compress
+    info.external_attr = attr
+    dst.writestr(info, data)
 
 
 def check(path, digest):
@@ -266,13 +276,14 @@ def build():
         "--min-api", "26", "--output", "dex", "program.jar", *libs)
     with ZipFile(engine) as src, ZipFile("app.apk", "a", ZIP_DEFLATED) as dst:
         for f in Path("dex").glob("*.dex"):
-            dst.write(f, f.name)
+            add(dst, f.name, f.read_bytes())
         for e in src.namelist():
             if e.startswith("lib/arm64-v8a/") or e.startswith("assets/"):
                 if e.startswith("assets/share/"):
                     continue  # the upstream-branded iOS helper is not used for macOS
-                dst.writestr(e, src.read(e))
-        dst.write(ROOT / "NOTICE.md", "assets/SlatePort-NOTICE.md")
+                info = src.getinfo(e)
+                add(dst, e, src.read(e), info.compress_type, info.external_attr)
+        add(dst, "assets/SlatePort-NOTICE.md", (ROOT / "NOTICE.md").read_bytes())
     run(exe("zipalign"), "-P", "16", "-f", "4", "app.apk", "aligned.apk")
     ks = CACHE / "local.p12"
     if not ks.exists():

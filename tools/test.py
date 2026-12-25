@@ -6,6 +6,8 @@ import sys
 import tempfile
 import zipfile
 
+from build import VERSION
+
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 with tempfile.TemporaryDirectory() as classes:
@@ -14,7 +16,7 @@ with tempfile.TemporaryDirectory() as classes:
                     "tests/PlanTest.java"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",
                     *sys.argv[1:]], check=True)
-apk = root / "dist/SlatePort-v0.2.0.apk"
+apk = root / "dist" / ("SlatePort-v" + VERSION + ".apk")
 if apk.is_file():
     with zipfile.ZipFile(apk) as z, zipfile.ZipFile(".cache/engine.apk") as orig:
         names = z.namelist()
