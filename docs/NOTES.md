@@ -190,6 +190,12 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **发布与设备状态**：已发布 tag `v0.4.3` → `a73bfb0`（GitHub prerelease id `497555569`，APK digest 与本地一致）。最终版已覆盖安装到 Y900；启动 macOS 并本地登录成功，1920×1280 HiDPI 保持，App Store 自动恢复并加载探索页（截图 `research/v043_desktop.png`），留给用户晚些输入真实 Apple ID。设备已设 10 分钟息屏，解锁码由用户会话内提供，不写入仓库。
 - **Apple 账户登录链路探测（00:38，未使用真实账号）**：在 v0.4.3 的 macOS「系统设置 → Apple 账户」输入非真实保留域名地址 `slateport.probe.20261226@example.com`，点击「继续」约 10 秒后，界面从邮箱输入页推进到「密码」输入框并显示可用「继续」按钮（截图 `research/v043_probe_typed.png`、`research/v043_probe_result1.png`）。没有输入任何密码或真实凭据，随后切走再返回 Apple 账户清空了测试邮件。结论：当前兼容引擎可完成账户标识第一阶段并进入密码步骤；这不等于真实账号验证/2FA/iCloud 会话可用，那些仍需用户晚些亲自登录验证。另误开的活动监视器截图 `research/v043_settings_front.png` 显示 `akd`、`cloudd`、`trustd` 等进程已在运行。
 
+## 0.4.4 GPT UI-003：Apple 账户实验指引与过时文案修复（2026-12-26 凌晨）
+
+- **来源与整合**：GPT 在 `SlatePort-night-ui` 的 `ui/nightly-polish` 上提交 `8330c3f`（仅改 `app/SlateActivity.java` +50/-9），大总管审查合并 `8c79acd`，VERSION 升至 0.4.4/404。
+- **改动**：① `help()` 从系统默认灰底 AlertDialog 改为自绘深色圆角 `Dialog` + `ScrollView`，有标题「使用说明」与薄荷绿「关闭」；新增「Apple 账户（实验）」卡片：macOS「系统设置 → 登录 Apple 账户」或 App Store 左下角「登录」，原生 4K 选 1920×1280（默认），实测可开登录页与商店首页，真实账户/iCloud/购买下载待验证，桃色文字提醒自行决定重要凭据，并链接 `docs/NOTES.md`；保留本地登录说明、项目主页、iCloud 网页版链接。② 页脚改为「本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。」③ 首次安装提示「勿输入 Apple 账户」改为「Apple 账户为实验功能，详情见『使用说明』」。
+- **验证**：GPT 工作树内构建/测试通过（其构建 SHA-256 `0da467f7…` 因当时版本号/文档状态仅作本地检查）；大总管在最终 main 连续两次构建 SHA-256 `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`（35,143,567 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。设备实机验收与自动更新流程见下条/发布后记录。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

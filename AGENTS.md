@@ -60,11 +60,10 @@ SlatePort 是面向联想 Y900 13 的 Android 本地 macOS 实验环境，基于
   网络诊断、默认简体中文种子等），构建时复制进生成的包。
 - `tests/PlanTest.java`：纯 JVM 测试（空间/自动下载/分辨率/版本/目录解析/XML 防护/笔键/
   语言种子）；`tools/test.py` 另外检查已构建 APK 的结构、运行时库哈希、许可证与 JNI 桥。
-- 版本：`0.4.3`（versionCode 403，GPT UI-002 启动页更新 + Orbit-1.46 账户兼容引擎）。APK SHA-256 为
-  `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`；上一版 v0.4.2 为
-  `ec429092430a40e2ef6fecafb2639c6c44e2487e521837f1e5c67f3cb88b9591`。
-  0.4.3 加入 GPT 的 HiDPI 缩放引导与启动页留白/窄屏导航优化（`153b13e`），底层沿用 Orbit-1.46
-  的 `libikernel.so`/`libfwprep.so`。真实 Apple ID 登录完成、iCloud 同步与购买/下载安装仍未验证。
+- 版本：`0.4.4`（versionCode 404，GPT UI-003 使用说明/账户文案更新 + Orbit-1.46 账户兼容引擎）。APK SHA-256 为
+  `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`；上一版 v0.4.3 为
+  `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`。
+  0.4.4 由 GPT 重做深色可滚动「使用说明」并新增 Apple 账户（实验）卡片，修正过时的仅本地账户文案（`8330c3f`）。真实 Apple ID 登录完成、iCloud 同步与购买/下载安装仍未验证。
 
 ## 常用命令
 
