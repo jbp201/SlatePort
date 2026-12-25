@@ -39,6 +39,7 @@
 - **GitHub**：账号登录在 Edge 浏览器中。本机没有 `gh` CLI，也没有 `GH_TOKEN` 环境变量；
   `git push` 若无法非交互认证，就用电脑操作已登录的 Edge 完成推送、Release 或设置修改。
   不读取或导出浏览器 Cookie、密码、令牌。远端为 `https://github.com/jbp201/SlatePort.git`。
+- **设备息屏**：所有者已将平板息屏时间设为 10 分钟；息屏后用其在本会话提供的数字解锁码解锁（解锁码只用于当次输入，不写入仓库或日志）。夜间自动操作前若屏幕熄灭，先唤醒再解锁；用户正在操作平板时暂停输入。
 - **设备**：2026-12-25 23:32 所有者已接入联想 Y900 13（TB522FU，Android 17，serial `HA2JCVYA`，
   物理屏 2560×3840 / density 400）。连接可能随后断开，操作前先 `adb devices -l` 确认；
   覆盖安装用 `adb install -r`，禁止卸载。实机取证步骤与结果见 [docs/HANDOVER.md](docs/HANDOVER.md)；
