@@ -4,9 +4,9 @@
 
 **当前适配 macOS 27.2.1（26B131）**。应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
 
-**0.4.1 macOS 账户兼容实验版（Apple ID / iCloud / App Store）**
-- 本版只读复用下游 `enoootina/iDroid` 分支 `orbit-account`（提交 `f9bc4dcd`，GPL-3.0-or-later）构建的两个原生库：`libikernel.so`（macOS AppleKeyStore 软件钥匙串状态建模）与 `libfwprep.so`（按需保留 Apple Account、AMS、cloudd、apsd 等账户与商店服务，不再在准备阶段删掉其作业）。其余运行库仍为官方 v0.12.0。
-- Y900 13 实测：安装后重新启动 macOS 能正常进入系统；App Store 能完成欢迎页并加载「探索」页的实际推荐内容（此前显示无法连接）；系统设置 → Apple 账户显示可用的登录表单。**使用真实 Apple ID 完成登录、iCloud 数据同步、购买或安装 App 尚未验证**；本实验环境没有 Secure Enclave 硬件隔离，重要账户凭据请自行决定是否输入。
+**0.4.2 macOS 账户兼容实验版（Apple ID / iCloud / App Store）**
+- 本版只读复用下游 `enoootina/iDroid` 发布 `Orbit-1.46`（提交 `ef1b39e5`，GPL-3.0-or-later）构建的两个原生库：`libikernel.so` 与 `libfwprep.so`。相比 0.4.1：按需保留 macOS 的 iCloud Drive 代理 `bird`；账户服务修复时保留已有 Mach 服务归属；补充 DNS 解析器发现、Mach voucher 传输、目录游标与会话登录名等更新。其余运行库仍为官方 v0.12.0。
+- 0.4.1 → 0.4.2 均已在 Y900 13 实测：安装后启动 macOS 能进入系统；App Store 加载「探索」页的真实推荐内容与文章详情（此前显示无法连接）；系统设置 → Apple 账户可打开登录表单。**使用真实 Apple ID 完成登录、iCloud 数据同步、购买或安装 App 尚未验证**；本实验环境没有 Secure Enclave 硬件隔离，重要账户凭据请自行决定是否输入。
 
 **4K 下的界面缩放**　`3840 × 2560` 是物理像素档，选中系统设置 → 显示器列表最上面的 `3840 × 2560` 会使用 1.0x 原生像素，13 寸屏上界面很小。保留 4K 背板但放大界面请选 `1920 × 1280（默认）`（2.0x HiDPI）；还可以选 `1500 × 1000`、`1350 × 900` 等更大的界面缩放。已在 Y900 13 上切到 `1920 × 1280（默认）` 并确认重启 macOS 后保持清晰且放大。
 
@@ -52,7 +52,7 @@ python tools/build.py
 python tools/test.py
 ```
 
-构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.1.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
+构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.2.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 

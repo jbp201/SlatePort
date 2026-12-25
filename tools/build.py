@@ -23,15 +23,15 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
           "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8")
-# Downstream enoootina/iDroid commit f9bc4dcd4d188cc283fb43e2df105403b61d1f7b
-# (orbit-account, GPL-3.0). Only libikernel.so and libfwprep.so are copied into SlatePort.
-AUTH_ENGINE = ("https://github.com/jbp201/SlatePort/releases/download/v0.4.1/SlatePort-engine-orbit-1.36.apk",
-               "d93b924dd2af97f5659c82f92e3b195e999cbccb2d193caa06b381fce8d3aa5e")
+# Downstream enoootina/iDroid release Orbit-1.46, commit ef1b39e5a4d042cd524f1823180c2587aef50417
+# (GPL-3.0). Only libikernel.so and libfwprep.so are copied into SlatePort.
+AUTH_ENGINE = ("https://github.com/jbp201/SlatePort/releases/download/v0.4.2/SlatePort-engine-orbit-1.46.apk",
+               "05117069054d5c01a1c43fea29234c23d5b363111b8919cb93fb891645d21c17")
 # The upstream beta release URL moves. Use only this pair of local files.
 BETA_REVISION = "efeddd5941aee0328b7cb70bcfdb78303b33244f"
 BETA_VERSION = "0.12.0-281-gefeddd59"
@@ -441,7 +441,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "401", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "402", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")

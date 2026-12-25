@@ -319,6 +319,8 @@ SlatePort 的界面设计、视觉与交互统一由 **GPT** 负责（用户评�
 
 | 2026-12-26 00:30–00:52 | macOS 账户兼容实验版 v0.4.1 与 4K HiDPI 放大 | 大总管 | 定位到官方 v0.12.0 的账户/商店服务被 fwprep 关闭、AKS 未建模；采用下游 `enoootina/iDroid` `orbit-account` f9bc4dcd 构建的 `libikernel.so`、`libfwprep.so` 覆盖（其余官方库保留）。构建 v0.4.1/401 两次同 SHA-256 `2774…fa3b`，73 项 JVM/APK 检查通过；Y900 13 覆盖安装保留数据并两次启动登录 macOS，App Store 成功加载探索推荐与文章详情，系统设置 Apple 账户显示登录表单；最终设备停留在放大后的登录页等用户输入真实凭据。未验证真实 Apple ID 完成登录、iCloud 同步、购买/下载。4K 缩放：现场把显示器模式从 3840×2560 1.0x 切到 `1920 × 1280（默认）` 2.0x HiDPI，界面明显放大且重启保持；最终版已安装在设备。剩余：真实账号全链路验证、下载准备阶段卡住问题。**已发布**：提交 `70a3f25`、tag `v0.4.1`，GitHub prerelease id `497527446`（不替换 latest 正式版 v0.4.0）；上传 APK digest `sha256:2774…fa3b`、构建用兼容引擎快照 `SlatePort-engine-orbit-1.36.apk` digest `sha256:d93b…aa5e`、`SHA256SUMS-v0.4.1.txt`，均与本地一致。自动更新真实下载→安装流程仍未通过界面实测（设备由 `adb install -r` 直接升级到最终 v0.4.1；启动日志 `already latest 0.4.1`）。 |
 
+| 2026-12-26 01:00–01:16 | 通宵迭代启动；v0.4.2 账户兼容引擎升级 Orbit-1.46；GPT 分工 UI-002 | 大总管（构建/实测/发布）+ GPT（UI-002） | 用户要求通宵持续优化、先攻 Apple ID、与 GPT 分工并让其完工后操作 DSH 桌面端在本会话通知。已向 GPT 发出 UI-002（4K/HiDPI 引导与启动页局部打磨，工作树 `SlatePort-night-ui` 分支 `ui/nightly-polish`，基于 48600f9；要求本地提交后打开 DSH 本会话通知）。大总管将下游 Orbit-1.46（`ef1b39e5`）的 `libikernel.so`、`libfwprep.so` 覆盖进 v0.4.2/402，新增保留 iCloud Drive `bird`、保留 Mach 服务归属、DNS/Mach voucher 等；Y900 从 v0.4.1 覆盖安装成功，本地 `darwin` 登录进入桌面，1920×1280 HiDPI 保持，App Store 探索页正常显示内容（截图 `research/v042_boot1.png`、`v042_desktop1.png`）。用户说明晚些自行登录 Apple ID，尚未验证真实凭据/iCloud/下载。 |
+
 ## 8. 发布清单（下次版本照此执行）
 
 1. 全量测试 + 确定性构建两次比对；模拟器/实机按改动范围验证并更新 `docs/NOTES.md`。
