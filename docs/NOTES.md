@@ -179,6 +179,7 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **升级内容**：`libikernel.so`、`libfwprep.so` 从下游 `enoootina/iDroid` `Orbit-1.36` 换为 `Orbit-1.46`（提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`）。包含：`fwprep: retain the stock macOS iCloud Drive agent on demand`（保留 `bird`）；修复账户服务时保留已有 Mach 服务归属；上游 #4766 DNS 解析器发现与 #4767 Mach voucher 传输的适配；登录会话用户名、目录游标与触摸拖动等 macOS 修复。其余官方 v0.12.0 库与资源保持字节一致。
 - **构建**：目标改为固定快照 `SlatePort-engine-orbit-1.46.apk`（SHA-256 `05117069054d5c01a1c43fea29234c23d5b363111b8919cb93fb891645d21c17`）。稳定版连续两次构建 SHA-256 应为 `ec429092430a40e2ef6fecafb2639c6c44e2487e521837f1e5c67f3cb88b9591`（35,143,567 字节）；73 项 JVM 用例与 APK 结构/通知/JNI/原生库来源检查通过。
 - **Y900 13 实测**：`adb install -r` 从 v0.4.1 覆盖到试验版 v0.4.2/402 保留数据；启动 macOS 进入登录页，使用本地 `darwin` 账户登录成功；1920×1280 HiDPI 放大保持；App Store 自动恢复并正常显示探索页推荐内容。截图 `research/v042_boot1.png`、`research/v042_desktop1.png`。**真实 Apple ID 登录、iCloud Drive 同步、购买/下载安装仍待用户在晚些时候登录后验证**。
+- **发布**：tag `v0.4.2` → `25d9929`，GitHub prerelease id `497549464`；发布资产 APK、构建用引擎快照和校验文件的 GitHub digest 与本地 SHA-256 一致。
 
 ## ChatGPT Mac 版
 
