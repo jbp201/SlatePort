@@ -26,9 +26,15 @@ if apk.is_file():
         names = z.namelist()
         assert not z.testzip() and len(set(names)) == len(names)
         assert all(not name.endswith((".ipsw", ".img", ".jks", ".p12", ".pem")) for name in names)
+        # The stable kernel and firmware preparer come from the pinned account engine;
+        # the other runtime libraries must remain byte-identical to official v0.12.0.
+        auth = None if beta else zipfile.ZipFile(root / ".cache" / "orbit-account.apk")
         for name in ("libikernel.so", "libfwprep.so", "libidroidpanel.so", "libgpuhost.so"):
             path = "lib/arm64-v8a/" + name
-            assert orig.read(path) == z.read(path)
+            source = auth if auth is not None and name in ("libikernel.so", "libfwprep.so") else orig
+            assert source.read(path) == z.read(path)
+        if auth is not None:
+            auth.close()
         assert "assets/SlatePort-NOTICE.md" in names
         assert "assets/NOTICES.txt" in names
         dex = z.read("classes.dex")

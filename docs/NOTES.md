@@ -153,6 +153,26 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   重新打开应用正常；「重启 macOS」后重新进入 MainActivity 且内核进程恢复。更新下载/安装全流程待在发布 0.4.0 后用
   较低版本测试构建验证。macOS Apple ID/iCloud/App Store 的 iauth 适配尚未实现（见 docs/research 调研）。
 
+## 0.4.1 macOS 账户与 App Store 兼容实验（2026-12-26）
+
+- **问题定位**：官方 v0.12.0 的 `fwprep` 在 macOS 准备阶段关闭 Apple Account/AMS/Store 的一组作业
+  （`appleaccountd`、`amsaccountsd`、`amsengagementd`、`commerce` 等），且 `ikernel` 未建模 macOS AppleKeyStore
+  的用户 bag 状态，导致登录链路无法推进。上游 PR #4490 提出了按需保留账户服务 + 软件钥匙串模型，但未合并；
+  下游 `enoootina/iDroid` 的 `orbit-account` 分支已包含并继续修正这些代码。
+- **实现**：v0.4.1 稳定构建把下游 `orbit-account` 提交 `f9bc4dc` 的 `libikernel.so`、`libfwprep.so`
+  覆盖到官方 v0.12.0 运行库之上；`build.py` 固定快照 SHA-256，`test.py` 对两库检查兼容快照来源、
+  对其余库检查仍与官方字节一致。未修改 SlatePort Java 功能逻辑。
+- **验证**：连续两次构建 SHA-256 `2774ec3233c8fff1bc06658032e3a7ec3469d209cba5dccb72de8fee37a2fa3b`（35,086,223 字节）；
+  73 项 JVM 测试及 APK 结构/通知/JNI 检查通过。Y900 13：覆盖安装保留数据，启动并登录 macOS 桌面；
+  App Store 成功加载探索页的真实推荐内容与文章详情；系统设置 → Apple 账户显示可输入邮箱/电话的登录页；
+  最终 v0.4.1 冷启动复验通过。**真实 Apple ID 登录、iCloud 同步、购买/下载安装未验证**（未输入任何真实凭据）。
+- **4K 缩放**：现场看到系统设置 → 显示器的 3840×2560 是 1.0x 原生模式；点选 `1920 × 1280（默认）`
+  后菜单栏、Dock 与窗口文字明显放大，重启（含换装最终 v0.4.1 后再次启动）仍保持放大。证据截图：
+  `research/device_now_displays.png`（放大前列表）、`research/device_hidpi.png`（切换后）、
+  `research/v041_final_apple.png`（最终版放大后的 Apple 账户登录页）、
+  `research/auth_appstore3.png`（兼容引擎下 App Store 正常内容）。
+- **边界**：兼容引擎来自下游分支而非官方发布；缺少 Secure Enclave 隔离，实验版不保证账户会话持久、下载或支付功能。
+
 ## ChatGPT Mac 版
 
 在 SlatePort 0.2.0、macOS 27.2.1（26B131）上测试了两个 Apple Silicon 客户端。两版主程序均为 Mach-O ARM64。测试中只更换了客户端版本，沿用原有 macOS 环境和 SlatePort 运行库。

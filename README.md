@@ -4,6 +4,12 @@
 
 **当前适配 macOS 27.2.1（26B131）**。应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
 
+**0.4.1 macOS 账户兼容实验版（Apple ID / iCloud / App Store）**
+- 本版只读复用下游 `enoootina/iDroid` 分支 `orbit-account`（提交 `f9bc4dcd`，GPL-3.0-or-later）构建的两个原生库：`libikernel.so`（macOS AppleKeyStore 软件钥匙串状态建模）与 `libfwprep.so`（按需保留 Apple Account、AMS、cloudd、apsd 等账户与商店服务，不再在准备阶段删掉其作业）。其余运行库仍为官方 v0.12.0。
+- Y900 13 实测：安装后重新启动 macOS 能正常进入系统；App Store 能完成欢迎页并加载「探索」页的实际推荐内容（此前显示无法连接）；系统设置 → Apple 账户显示可用的登录表单。**使用真实 Apple ID 完成登录、iCloud 数据同步、购买或安装 App 尚未验证**；本实验环境没有 Secure Enclave 硬件隔离，重要账户凭据请自行决定是否输入。
+
+**4K 下的界面缩放**　`3840 × 2560` 是物理像素档，选中系统设置 → 显示器列表最上面的 `3840 × 2560` 会使用 1.0x 原生像素，13 寸屏上界面很小。保留 4K 背板但放大界面请选 `1920 × 1280（默认）`（2.0x HiDPI）；还可以选 `1500 × 1000`、`1350 × 900` 等更大的界面缩放。已在 Y900 13 上切到 `1920 × 1280（默认）` 并确认重启 macOS 后保持清晰且放大。
+
 **0.4.0 控制台、自动更新与资源设置**　
 - **返回与文件内控制台**：macOS 运行中按 Android 返回键/返回手势回到 SlatePort 启动页；下拉屏幕顶部中央短条，在键盘条中新增「控制台」入口（启动页右上角也有「控制台」），可打开启动页/应用设置、性能与资源面板、重启或关闭 macOS、手动检查更新。
 - **性能与资源面板**：显示 Android 总内存/可用内存与低内存阈值（内存默认动态共享全部可用内存，不设固定上限），查看并切换刷新率上限（自动/60/30，自动即不限制，按面板支持的最高刷新率）、GPU 驱动（自动/Turnip/PanVK/系统）、性能浮层，以及写入 `ikernel.args` 的 CPU 选项 `--p-cores WindowServer,WindowManager,Finder`、`--home-cores`（重启 macOS 后生效）。
@@ -35,7 +41,7 @@
 | 简体中文 | 0.2.0 在首次准备环境时为新用户设定简体中文，保留已有偏好。升级时可在 macOS 的「系统设置 → 通用 → 语言与地区」中将简体中文置顶，重新登录。 |
 | 键盘、触控板与笔 | 「输入设备」实时显示安卓识别到的键盘、触控板和鼠标。内屏手指可单独选择触屏、相对触控板或绝对鼠标。手写笔指针模式还需实物验证。 |
 | 网络诊断 | 在启动页选择「网络诊断」刷新主机网络信息并检查三个公开站点的 DNS 和 HTTPS。该结果只反映安卓侧连接。 |
-| 账户 | 仅支持本地登录。使用说明可在系统浏览器中打开 iCloud 网页。系统级 Apple 账户、App Store 与依赖设备认证的服务不受支持，参见 [上游答复](https://github.com/tiann/iDroid/issues/3865)。 |
+| 账户 | 0.4.1 起提供实验性的 macOS 账户/App Store 兼容层（见上）；本地登录仍可用，真实 Apple ID 登录、iCloud 同步、购买/下载与依赖硬件认证的服务尚未验证。相关原生库来源与许可见 [NOTICE.md](NOTICE.md)。 |
 
 ## 从源码构建
 
@@ -46,7 +52,7 @@ python tools/build.py
 python tools/test.py
 ```
 
-构建器下载固定的上游源码及配套 APK，校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层，复用原版未改动的 ARM64 运行库和支持文件。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.0.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
+构建器下载固定的上游源码、官方 APK 及 macOS 账户兼容引擎的固定快照，逐项校验 SHA-256，在 `build/` 重新生成 Java 源码和资源，编译新的应用层；稳定版用前者的 `libikernel.so`、`libfwprep.so` 覆盖官方同名库，其余运行库与支持文件保持原版。不会运行下载的 APK。应用本体不包含 macOS。产物位于 `dist/SlatePort-v0.4.1.apk`。本机测试密钥在 `.cache/local.p12`，请勿分享，跨签名不能直接覆盖安装。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build SlatePort. Set SLATEPORT_BETA_DIR to the directory containing the pinned
 beta-source.zip and beta.apk to opt into the local beta build and its tests.
+
+Stable builds overlay libikernel.so and libfwprep.so from the pinned macOS account
+compatibility engine. Its full APK is cached only as a transport for those two libraries.
 """
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -20,11 +23,15 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
           "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8")
+# Downstream enoootina/iDroid commit f9bc4dcd4d188cc283fb43e2df105403b61d1f7b
+# (orbit-account, GPL-3.0). Only libikernel.so and libfwprep.so are copied into SlatePort.
+AUTH_ENGINE = ("https://github.com/jbp201/SlatePort/releases/download/v0.4.1/SlatePort-engine-orbit-1.36.apk",
+               "d93b924dd2af97f5659c82f92e3b195e999cbccb2d193caa06b381fce8d3aa5e")
 # The upstream beta release URL moves. Use only this pair of local files.
 BETA_REVISION = "efeddd5941aee0328b7cb70bcfdb78303b33244f"
 BETA_VERSION = "0.12.0-281-gefeddd59"
@@ -434,7 +441,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "400", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "401", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")
@@ -447,15 +454,25 @@ def build():
     run("java", "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", jar,
         "--min-api", "26", "--output", "dex", "program.jar", *libs)
     with ZipFile(engine) as src, ZipFile("app.apk", "a", ZIP_DEFLATED) as dst:
+        # The local beta path remains the pinned upstream beta; stable uses the
+        # macOS account compatibility overlay described at AUTH_ENGINE.
+        auth = ZipFile(fetch("orbit-account.apk", AUTH_ENGINE)) if beta is None else None
+        auth_overrides = {"lib/arm64-v8a/libikernel.so", "lib/arm64-v8a/libfwprep.so"}
         for f in Path("dex").glob("*.dex"):
             add(dst, f.name, f.read_bytes())
         for e in src.namelist():
             if e.startswith("lib/arm64-v8a/") or e.startswith("assets/"):
                 if e.startswith("assets/share/"):
                     continue  # the upstream-branded iOS helper is not used for macOS
+                if auth is not None and e in auth_overrides:
+                    info = auth.getinfo(e)
+                    add(dst, e, auth.read(e), info.compress_type, info.external_attr)
+                    continue
                 info = src.getinfo(e)
                 add(dst, e, src.read(e), info.compress_type, info.external_attr)
         add(dst, "assets/SlatePort-NOTICE.md", slate_notice(beta is not None))
+        if auth is not None:
+            auth.close()
     run(exe("zipalign"), "-P", "16", "-f", "4", "app.apk", "aligned.apk")
     if beta is None and not ks.exists():
         run("keytool", "-genkeypair", "-keystore", ks, "-storepass", "android", "-keypass", "android",

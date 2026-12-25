@@ -317,6 +317,8 @@ SlatePort 的界面设计、视觉与交互统一由 **GPT** 负责（用户评�
 
 | 2026-12-26 00:26 | GPT 对 iauth macOS 移植的独立架构咨询回答 | GPT 6.3 Astra（GUI 长对话） | GPT 答复要点：① macOS 与 iOS 共享 Darwin/Foundation/Security/XPC，但账户服务进程组织、权限/沙盒、签名授权、多用户钥匙串、系统/用户级 launchd 域与商店服务生命周期不同，iOS AuthCompat 依赖特定进程/私有接口/rootless 环境，不能直接保证 macOS ABI/行为兼容；② AppleAccount.framework 存在不等于具备硬件信任/认证能力；③ **明确拒绝提供设备资格签名服务、认证中继或修改认证流程的具体实现**，只给通用工程建议（服务解耦/错误分类/诊断）；④ GitHub Actions `macos-latest` 可用 Xcode macOS SDK 编译普通 macOS ARM64 程序/动态库、跑普通单测，`xcodebuild -version`、`xcrun --sdk macosx --show-sdk-version`、`file/otool -L/codesign --verify` 可检查产物，ad-hoc 签名不能赋予 Apple 专属权限，真实系统服务/硬件行为需实机；⑤ 建议先做自有 XPC 服务/HTTPS/生命周期 POC，并列出 3 个可单独研究的问题：ikernel Mach IPC/XPC 生命周期兼容性、来宾 DNS/网络状态一致性、macOS ARM64 CI 构建与依赖完整性。大总管已将后台残留模拟器终端停止（无 emulator/qemu 进程）。**结论：macOS Apple ID/App Store 原生移植仍未实现；核心认证资格/签名部分 GPT 拒绝，需由大总管自行攻关（需要 macOS 构建能力与真机验证）。** |
 
+| 2026-12-26 00:30–00:52 | macOS 账户兼容实验版 v0.4.1 与 4K HiDPI 放大 | 大总管 | 定位到官方 v0.12.0 的账户/商店服务被 fwprep 关闭、AKS 未建模；采用下游 `enoootina/iDroid` `orbit-account` f9bc4dcd 构建的 `libikernel.so`、`libfwprep.so` 覆盖（其余官方库保留）。构建 v0.4.1/401 两次同 SHA-256 `2774…fa3b`，73 项 JVM/APK 检查通过；Y900 13 覆盖安装保留数据并两次启动登录 macOS，App Store 成功加载探索推荐与文章详情，系统设置 Apple 账户显示登录表单；最终设备停留在放大后的登录页等用户输入真实凭据。未验证真实 Apple ID 完成登录、iCloud 同步、购买/下载。4K 缩放：现场把显示器模式从 3840×2560 1.0x 切到 `1920 × 1280（默认）` 2.0x HiDPI，界面明显放大且重启保持；最终版已安装在设备。剩余：真实账号全链路验证、下载准备阶段卡住问题。 |
+
 ## 8. 发布清单（下次版本照此执行）
 
 1. 全量测试 + 确定性构建两次比对；模拟器/实机按改动范围验证并更新 `docs/NOTES.md`。
