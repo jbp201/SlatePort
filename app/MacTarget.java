@@ -10,6 +10,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.security.MessageDigest;
@@ -124,6 +125,27 @@ final class MacTarget {
                 return "请连接可用的非计费 Wi-Fi 后再下载 26C91";
         }
         return null;
+    }
+
+    /** Read only the main staged cache identifier for local diagnostics. */
+    static String cacheUuid(Context c) {
+        File staging = new File(new File(c.getFilesDir(), "mac-26C91"), "root.new");
+        File cache = new File(staging,
+                "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e");
+        if (!Files.isDirectory(staging.toPath(), LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(cache.toPath(), LinkOption.NOFOLLOW_LINKS))
+            return null;
+        byte[] uuid = new byte[16];
+        try (RandomAccessFile file = new RandomAccessFile(cache, "r")) {
+            if (file.length() < 0x68) return null;
+            file.seek(0x58);
+            file.readFully(uuid);
+        } catch (IOException error) { return null; }
+        StringBuilder id = new StringBuilder(36);
+        for (int i = 0; i < uuid.length; i++) {
+            id.append(String.format(java.util.Locale.ROOT, "%02x", uuid[i] & 0xff));
+        }
+        return id.toString();
     }
 
     // Set only after the user-selected IPSW passed the full digest check and the directory was empty.

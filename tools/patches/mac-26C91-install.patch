@@ -1,7 +1,8 @@
 diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 --- a/tools/fwprep/install.go
 +++ b/tools/fwprep/install.go
-@@ -79,4 +79,14 @@
+@@ -78,6 +78,16 @@
+ 	},
  }
  
 +// Opt-in staging only. Keep the default Mac firmware and Device identity unchanged.
@@ -16,13 +17,17 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 +
  // members are what install reads of the firmware's IPSW, the device tree first; the
  // large AEA images are read in place, so they must be stored, not compressed.
-@@ -182,4 +192,5 @@
+ func (f firmwareSet) members() []ipswMember {
+@@ -181,6 +191,7 @@
+ 	socket := fl.String("local-ipsw-socket", "", "private Unix socket for IPSW descriptor")
  	keep := fl.Bool("keep", false, "keep the images afterwards")
  	device := fl.String("device", phoneDevice, "the device the firmware is for")
 +	macBuild := fl.String("mac-build", "", "Mac build: 26B131 (default) or isolated 26C91 staging")
  	fl.Parse(args)
  	if *firmware == "" || *root == "" || *ikernel == "" {
-@@ -189,4 +200,59 @@
+ 		usage()
+@@ -188,6 +199,61 @@
+ 	fw, ok := firmwares[*device]
  	if !ok {
  		return fmt.Errorf("no firmware known for %s", *device)
 +	}
@@ -82,7 +87,9 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 +		*keep = true
  	}
  	img := func(name string) string { return filepath.Join(*firmware, name) }
-@@ -224,6 +273,8 @@
+ 	open := func(name string) (*image, error) { return openImage(img(name)) }
+@@ -223,8 +289,10 @@
+ 			return err
  		}
  	}
 -	if err := os.RemoveAll(*root); err != nil {
@@ -93,7 +100,9 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 +		}
  	}
  
-@@ -262,4 +313,14 @@
+ 	// CI and the app's fwprep.log both capture stderr. Keep the progress
+@@ -261,6 +329,16 @@
+ 	im.Close()
  	if err != nil {
  		return fmt.Errorf("system volume: %w", err)
 +	}
@@ -108,20 +117,161 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 +		}
  	}
  
+ 	// The OS cryptex, where the System volume's System/Cryptexes/OS points, and the shared
+@@ -332,8 +410,14 @@
+ 	}
+ 
+ 	step("cache")
+-	if err := patchCache(cacheDir); err != nil {
+-		return fmt.Errorf("shared cache: %w", err)
++	var cacheErr error
++	if staging {
++		cacheErr = patchCacheForMacBuild(cacheDir, *macBuild)
++	} else {
++		cacheErr = patchCache(cacheDir)
++	}
++	if cacheErr != nil {
++		return fmt.Errorf("shared cache: %w", cacheErr)
+ 	}
+ 
+ 	step("registry")
+diff --git a/tools/fwprep/cache.go b/tools/fwprep/cache.go
+--- a/tools/fwprep/cache.go
++++ b/tools/fwprep/cache.go
+@@ -850,6 +850,29 @@
+ 	"c208f2eb29b03d9eba5645fd90e37b16": macCodePatches,
+ }
+ 
++// Opt-in Mac cache profiles require both the product build and exact dyld UUID.
++// A UUID alone is not evidence that offsets, bytes or hashes match another build.
++var macCacheUUIDsByBuild = map[string]map[string]bool{
++	"26B131": map[string]bool{"c208f2eb29b03d9eba5645fd90e37b16": true},
++}
++
++func macCachePatchProfile(build, uuid string) bool {
++	uuids, ok := macCacheUUIDsByBuild[build]
++	if !ok || !uuids[uuid] {
++		return false
++	}
++	patches, ok := patchesByCache[uuid]
++	if !ok || len(patches) == 0 {
++		return false
++	}
++	for _, patch := range patches {
++		if len(patch.words) == 0 || len(patch.expect) == 0 && patch.sum == "" {
++			return false
++		}
++	}
++	return true
++}
++
+ // Caches whose own patches are CPU-only GPU disables that ikernel restores when a GPU is
+ // present (via idroid-restore / idroid-restore-apps).
+ var restoreForGPUByCache = map[string]bool{
+@@ -1390,6 +1405,33 @@
+ 	return fn(b)
+ }
+ 
++func dyldCacheUUID(dir string) (string, error) {
++	f, err := os.Open(filepath.Join(dir, "dyld_shared_cache_arm64e"))
++	if err != nil {
++		return "", err
++	}
++	defer f.Close()
++	header := make([]byte, 0x68)
++	if _, err := f.ReadAt(header, 0); err != nil {
++		return "", err
++	}
++	if !strings.HasPrefix(string(header[:7]), "dyld_v1") {
++		return "", fmt.Errorf("invalid dyld shared cache header")
++	}
++	return hex.EncodeToString(header[0x58:0x68]), nil
++}
++
++func patchCacheForMacBuild(dir, build string) error {
++	uuid, err := dyldCacheUUID(dir)
++	if err != nil {
++		return fmt.Errorf("macOS build %s shared cache UUID: %w", build, err)
++	}
++	if !macCachePatchProfile(build, uuid) {
++		return fmt.Errorf("macOS build %s shared cache UUID %s has no verified patch profile", build, uuid)
++	}
++	return patchCache(dir)
++}
++
+ // patchCache makes the code patches alone, in a prepared cache: for a patch added since.
+ func patchCache(dir string) error {
+ 	selectCodePatches(dir)
+diff --git a/tools/fwprep/cache_test.go b/tools/fwprep/cache_test.go
+--- a/tools/fwprep/cache_test.go
++++ b/tools/fwprep/cache_test.go
+@@ -899,6 +899,48 @@
+ 	}
+ }
+ 
++func TestMacCachePatchProfileRequiresBuildAndUUID(t *testing.T) {
++	const macUUID = "c208f2eb29b03d9eba5645fd90e37b16"
++	if !macCachePatchProfile("26B131", macUUID) {
++		t.Fatal("the existing 26B131 Mac profile was lost")
++	}
++	for _, tc := range []struct{ build, uuid string }{
++		{"26C91", macUUID},
++		{"26C91", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
++		{"27.3.1", macUUID},
++	} {
++		if macCachePatchProfile(tc.build, tc.uuid) {
++			t.Errorf("unverified profile accepted for build %s UUID %s", tc.build, tc.uuid)
++		}
++	}
++}
++
++func TestUnsupportedMacCacheProfilePreservesBytes(t *testing.T) {
++	const macUUID = "c208f2eb29b03d9eba5645fd90e37b16"
++	uuid, err := hex.DecodeString(macUUID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	b := make([]byte, 0x80)
++	copy(b, "dyld_v1  arm64e")
++	copy(b[0x58:], uuid)
++	path := filepath.Join(t.TempDir(), "dyld_shared_cache_arm64e")
++	if err := os.WriteFile(path, b, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	if err := patchCacheForMacBuild(filepath.Dir(path), "26C91"); err == nil ||
++		!strings.Contains(err.Error(), "26C91 shared cache UUID "+macUUID) {
++		t.Fatalf("unsupported profile error = %v", err)
++	}
++	got, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !bytes.Equal(got, b) {
++		t.Fatal("unsupported cache was modified")
++	}
++}
++
+ func TestPhoneAndPadDisplayPatches(t *testing.T) {
+ 	old := activePatches
+ 	defer func() { activePatches = old }()
 diff --git a/tools/fwprep/main.go b/tools/fwprep/main.go
 --- a/tools/fwprep/main.go
 +++ b/tools/fwprep/main.go
-@@ -5,5 +5,5 @@
+@@ -4,7 +4,7 @@
+ // (app/src/.../FirmwareDownload.java) to the root ikernel boots. It is the one place each
  // step is done, on the device and on a computer alike:
  //
 -//	fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL]   all of it (what the app runs)
 +//	fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL] [-mac-build BUILD]   all of it (what the app runs)
  //	fwprep cache [-from SRC | -patch-only] [-ldar] [-nopauth] [-nolse2] DIR      the shared cache (cache.go)
  //	fwprep registry DEVICETREE OUT.bin                       the IOKit registry (registry.go)
-@@ -90,5 +90,5 @@
+ //	fwprep registry -root DIR [DEVICETREE]                   the root's, again if an older fwprep
+@@ -89,7 +89,7 @@
+ }
  
  func usage() {
 -	fmt.Fprintln(os.Stderr, `usage: fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL]
 +	fmt.Fprintln(os.Stderr, `usage: fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL] [-mac-build BUILD]
         fwprep ls IMAGE [PATH]
         fwprep extract IMAGE DEST [PATH]
+        fwprep ota OTA.aea DEST [DEVICETREE]

@@ -21,11 +21,13 @@ import java.io.File;
 public final class SlateActivity extends Activity {
     static final int BG=0xff0b151c, CARD=0xff14242d, FG=0xfff1f7f7, MUTED=0xffa4b8c0,
         MINT=0xff8ae1c4, PEACH=0xffffbf94, INK=0xff0a302c;
+    private static final String CACHE_MISMATCH = "当前运行库与系统共享缓存不匹配。";
     private SharedPreferences prefs;
     private TextView freeText, storage, projection, versionNote, state, detail, controls, primary, profile;
     private LinearLayout body, hardware, displayInfo, scaleGuide, actions;
     private View dockDivider;
     private TextView scaleAdvice, displayHint, versionCheck;
+    private TextView cacheUuidButton;
     private SeekBar budget;
     private CheckBox auto;
     private boolean wide, spacious, stack, installed, macRunning;
@@ -269,7 +271,7 @@ public final class SlateActivity extends Activity {
         title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x30091e29, 0x85091e29, 0x99091e29, 0x00091e29}));
         add(title, label("macOS " + Device.MAC.version, spacious ? 46 : wide ? 36 : 30, FG, true), 0);
-        add(title, label("MacBook Air  ·  " + Device.MAC.build + (trial ? "  /  独立系统 · 启动待验证" : "  /  原系统"),
+        add(title, label("MacBook Air  ·  " + Device.MAC.build + (trial ? "  /  独立系统 · 暂不可启动" : "  /  原系统"),
                 spacious ? 17 : 14, 0xffd1e1e3, false), 8);
         FrameLayout.LayoutParams caption = new FrameLayout.LayoutParams(-1, -2);
         caption.bottomMargin = dp(wide ? 110 : 88);
@@ -307,6 +309,9 @@ public final class SlateActivity extends Activity {
             add(dock, status, 0);
             add(dock, primary, 14);
         }
+        cacheUuidButton = action("查看暂存共享缓存 UUID", MINT, v -> showCacheUuid());
+        cacheUuidButton.setVisibility(View.GONE);
+        add(dock, cacheUuidButton, 6);
         dockDivider = divider(dock);
         auto = new CheckBox(this);
         auto.setText("通过向导后自动下载并启动");
@@ -404,9 +409,11 @@ public final class SlateActivity extends Activity {
         LinearLayout versions = section(options, "系统版本", R.drawable.ic_ui_home_language, versionCheck);
         if (MacTarget.available()) {
             String other = trial ? MacTarget.DEFAULT : MacTarget.LATEST;
-            String title = trial ? "返回原系统" : "独立系统";
-            TextView choose = action(title + "  ·  macOS " + MacTarget.version(other), MINT, v -> showSystems());
-            choose.setCompoundDrawablesRelative(null, null, icon(R.drawable.ic_ui_chevron, MINT, 20), null);
+            String title = trial ? "返回原系统  ·  macOS " + MacTarget.version(other)
+                    : "macOS " + MacTarget.version(other) + "  ·  暂不可启动";
+            int accent = trial ? MINT : PEACH;
+            TextView choose = action(title, accent, v -> showSystems());
+            choose.setCompoundDrawablesRelative(null, null, icon(R.drawable.ic_ui_chevron, accent, 20), null);
             choose.setCompoundDrawablePadding(dp(6));
             add(versions, choose, 8);
         }
@@ -485,7 +492,8 @@ public final class SlateActivity extends Activity {
         all.addView(body, middle);
         hardware = hardware();
         add(all, hardware, spacious ? 22 : 14);
-        add(all, label(trial ? "独立系统的安装、登录和桌面启动尚未验证。可在「系统版本」中返回原系统。"
+        add(all, label(trial ? CACHE_MISMATCH + "可在「系统版本」中切回 macOS "
+                + MacTarget.version(MacTarget.DEFAULT) + "，已下载的组件会保留。"
                 : "本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。",
                 spacious ? 15 : 13, MUTED, false), spacious ? 18 : 12);
         setContentView(sc);
@@ -557,6 +565,18 @@ public final class SlateActivity extends Activity {
         primary.setText(button);
     }
 
+    private boolean pendingCacheFailure() {
+        File home = Kernel.home(this);
+        return trial && !new File(home, "root").exists() && !DownloadService.running()
+                && !DownloadService.localRunning() && FirmwareStaging.exists(home);
+    }
+
+    private void showCacheUuid() {
+        if (!pendingCacheFailure()) return;
+        String uuid = MacTarget.cacheUuid(this);
+        sheet("共享缓存 UUID", uuid == null ? "未读取到共享缓存 UUID" : uuid);
+    }
+
     private static String panelSize(String panel) {
         String[] parts = panel.split("@", 2);
         return parts[0].replace("x", " × ") + " px" + (parts.length > 1 ? "  ·  " + parts[1] + " ppi" : "");
@@ -571,22 +591,26 @@ public final class SlateActivity extends Activity {
     private void refreshStatus(boolean downloading) {
         macRunning = false;
         if (downloading) {
-            showStatus("正在准备环境", "在向导中查看下载和安装进度", "查看准备进度", PEACH);
+            showStatus("正在准备环境", trial ? "准备完成后仍无法启动，可在向导中查看进度。"
+                    : "在向导中查看下载和安装进度", "查看准备进度", PEACH);
         } else if (!installed) {
             if (trial && !MacTarget.canPrepare(this)) {
                 File home = Kernel.home(this);
                 if (!new File(home, "root").exists() && needsCleanup(home, true))
-                    showStatus("上次安装未完成", "请在向导中确认清理暂存文件，下载进度会保留。", "查看向导", PEACH);
-                else showStatus("独立系统目录待检查", "已有目录不会被覆盖", "查看向导", PEACH);
+                    showStatus("安装未完成 · 暂不可启动", CACHE_MISMATCH + "可保留下载，无需重试。", "查看处理方式", PEACH);
+                else showStatus("独立系统目录待检查", "已有目录不会被覆盖", "查看处理方式", PEACH);
             } else if (FirmwareDownload.downloaded(this)) {
-                showStatus("组件已下载", "尚未安装，请在向导中继续。", "继续准备", PEACH);
+                if (trial) showStatus("组件已下载，尚未安装", CACHE_MISMATCH + "无需重新下载。", "查看处理方式", PEACH);
+                else showStatus("组件已下载", "尚未安装，请在向导中继续。", "继续准备", PEACH);
             } else if (received > 0) {
                 showStatus(downloadState(), "已下载 " + SpaceGuard.size(received) + " / "
-                        + SpaceGuard.size(Device.MAC.downloadTotal()), "继续准备", PEACH);
+                        + SpaceGuard.size(Device.MAC.downloadTotal()), trial ? "查看续传选项" : "继续准备", PEACH);
+            } else if (trial) {
+                showStatus("暂不可启动", CACHE_MISMATCH + "首次下载约 " + Setup.bytes(Device.MAC.downloadTotal()),
+                        "查看准备选项", PEACH);
             } else {
-                showStatus(trial ? "独立系统尚未安装" : "首次安装",
-                        "在线安装需下载约 " + SpaceGuard.size(Device.MAC.downloadTotal()),
-                        trial ? "单独准备系统" : "检查设备并安装", PEACH);
+                showStatus("首次安装", "在线安装需下载约 " + SpaceGuard.size(Device.MAC.downloadTotal()),
+                        "检查设备并安装", PEACH);
             }
         } else {
             String panel = Kernel.runningMacPanelSpec();
@@ -594,7 +618,7 @@ public final class SlateActivity extends Activity {
                 showSession(panel);
                 return;
             }
-            if (trial) showStatus("独立系统已安装", "登录和桌面启动仍待验证", "尝试启动", PEACH);
+            if (trial) showStatus("独立系统暂不可启动", CACHE_MISMATCH, "查看系统选项", PEACH);
             else showStatus("已安装 macOS", "本地登录账户  darwin", "启动 macOS", MINT);
             // A guest started by a previous app process is only visible through the panel socket.
             int id = resumeId;
@@ -602,13 +626,11 @@ public final class SlateActivity extends Activity {
             new Thread(() -> {
                 String active = Kernel.probeRunningMacPanelSpec(app);
                 // Setup.needed may invoke getprop. Keep that check off the UI thread too.
-                boolean needsGuide = active == null && Setup.needed(app);
+                boolean needsGuide = !trial && active == null && Setup.needed(app);
                 if (active != null || needsGuide) ui.post(() -> {
                     if (id != resumeId) return;
                     if (needsGuide) {
-                        showStatus(trial ? "独立系统已安装" : "已安装 macOS",
-                                trial ? "请先完成设置，登录和桌面启动仍待验证。" : "启动前还需完成设置向导",
-                                "继续设置", PEACH);
+                        showStatus("已安装 macOS", "启动前还需完成设置向导", "继续设置", PEACH);
                     } else {
                         showSession(active);
                         updateDisplayHint(savedWidth());
@@ -621,6 +643,7 @@ public final class SlateActivity extends Activity {
     private void refresh() {
         boolean downloading = DownloadService.running();
         installed = !downloading && MacTarget.installed(this, MacTarget.current());
+        cacheUuidButton.setVisibility(pendingCacheFailure() ? View.VISIBLE : View.GONE);
         received=installed ? 0 : FirmwareDownload.have(this);
         peak=Plan.required(Device.MAC.storageNeeded,Device.MAC.downloadTotal(),received);
         boolean canAutomate = !trial && !installed && !downloading;
@@ -752,7 +775,7 @@ public final class SlateActivity extends Activity {
         // Device.home creates directories. Inspect the other system without selecting or creating it.
         File home = new File(getFilesDir(), independent ? "mac-" + build : "mac");
         if (new File(home, "root").exists()) return "系统目录待检查";
-        if (needsCleanup(home, independent)) return "安装未完成，暂存待清理";
+        if (needsCleanup(home, independent)) return independent ? "安装未完成，暂存已保留" : "安装未完成，暂存待清理";
         if (selected) {
             if (FirmwareDownload.downloaded(this)) return "组件已下载，未安装";
             long saved = FirmwareDownload.have(this);
@@ -770,7 +793,8 @@ public final class SlateActivity extends Activity {
             else if (new File(file.getPath() + ".part").isFile()) partial = true;
         }
         if (complete == device.members.length) return "组件已下载，未安装";
-        return partial || complete > 0 ? "下载未完成，可继续准备" : "未安装";
+        if (partial || complete > 0) return independent ? "下载未完成，进度已保留" : "下载未完成，可继续准备";
+        return "未安装";
     }
 
     private LinearLayout systemCard(String build) {
@@ -786,17 +810,37 @@ public final class SlateActivity extends Activity {
         return versionCard(title, MacTarget.version(build), build, status, original ? MINT : PEACH);
     }
 
+    private static String trialLimit() {
+        return "此版本暂时无法启动 macOS " + MacTarget.version(MacTarget.LATEST);
+    }
+
+    private static String keepDownloads() {
+        return "可切回原系统 macOS " + MacTarget.version(MacTarget.DEFAULT) + "，已下载的组件会保留。";
+    }
+
+    private TextView switchButton(Dialog dialog, String target) {
+        boolean original = MacTarget.DEFAULT.equals(target);
+        String title = (original ? "返回原系统  " : "选择独立系统  ") + MacTarget.version(target);
+        return action(title, original ? MINT : FG, v -> {
+            if (checkingPanel) return;
+            MacTarget.select(this, target, () -> {
+                dialog.dismiss();
+                reloadSystem();
+            });
+        });
+    }
+
     private void showSystems() {
         int width = panelWidth(736);
         LinearLayout content = group(false);
         Dialog dialog = panel("选择 macOS 系统", width, content);
         add(content, comparison(width, systemCard(MacTarget.DEFAULT), systemCard(MacTarget.LATEST)), 0);
         String target = trial ? MacTarget.DEFAULT : MacTarget.LATEST;
-        String version = MacTarget.version(target);
-        add(content, label("两个系统各自保存文件和桌面分辨率，共用应用空间预算。切换不会覆盖原系统，也不会开始下载。",
-                16, FG, false), 18);
-        add(content, label("macOS " + MacTarget.version(MacTarget.LATEST)
-                + " 的安装、首次登录和桌面启动尚未验证。", 15, PEACH, false), 8);
+        add(content, label(trialLimit(), 18, PEACH, true), 18);
+        add(content, label("Y900 实测已完成四个组件的下载、校验和系统解包。" + CACHE_MISMATCH
+                + "重新下载无法解决这个问题。", 15, FG, false), 8);
+        add(content, label(keepDownloads() + "两个系统各自保存文件和桌面分辨率，共用应用空间预算。",
+                15, MUTED, false), 8);
         if (DownloadService.running() || macRunning) {
             add(content, label(macRunning ? "请先保存工作并关闭 macOS，再切换系统。"
                     : "请在向导中暂停下载或等安装完成后再切换。", 15, MUTED, false), 8);
@@ -807,16 +851,11 @@ public final class SlateActivity extends Activity {
             }), 18);
         } else {
             if (!trial && !MacTarget.installed(this, target)) {
-                add(content, label("切换后可在向导中继续准备。已下载的组件会保留，无需另存完整 IPSW。",
+                add(content, label("切换不会自动下载。首次在线准备约需 " + Setup.bytes(Device.MAC_LATEST.downloadTotal())
+                        + "，请在向导中手动确认。",
                         15, MUTED, false), 8);
             }
-            add(content, action((trial ? "返回原系统  " : "选择独立系统  ") + version, MINT, v -> {
-                if (checkingPanel) return;
-                MacTarget.select(this, target, () -> {
-                    dialog.dismiss();
-                    reloadSystem();
-                });
-            }), 18);
+            add(content, switchButton(dialog, target), 18);
         }
         dialog.show();
     }
@@ -834,7 +873,7 @@ public final class SlateActivity extends Activity {
         boolean independent = MacTarget.available() && item.matches(MacTarget.version(MacTarget.LATEST), MacTarget.LATEST);
         boolean original = item.matches(MacTarget.version(MacTarget.DEFAULT), MacTarget.DEFAULT);
         LinearLayout official = versionCard("Apple 目录", item.version, item.build,
-                independent ? "独立系统 · 启动待验证" : original ? "与原系统版本一致" : "仅提供恢复镜像",
+                independent ? "独立系统 · 暂不可启动" : original ? "与原系统版本一致" : "仅提供恢复镜像",
                 independent ? PEACH : original ? MINT : MUTED);
         add(content, comparison(width, systemCard(MacTarget.current()), official), 0);
 
@@ -842,7 +881,7 @@ public final class SlateActivity extends Activity {
         add(content, label("Apple 原版 IPSW  ·  " + item.version, 18, FG, true), 20);
         add(content, label(Device.MAC.model + "  ·  " + Uri.parse(item.address).getHost(), 14, MUTED, false), 4);
         add(content, label("此处仅保存完整恢复镜像，不会安装、升级或切换系统。", 16, FG, false), 12);
-        if (independent) add(content, label("单独准备此系统时，向导可按需下载组件，无需另存整包。", 15, MINT, false), 6);
+        if (independent) add(content, label(CACHE_MISMATCH + "下载完整 IPSW 也无法解决启动问题。", 15, PEACH, false), 6);
         add(content, label("整包通常超过 20 GB，不计入应用预算。请为镜像预留 30 GiB，另给 Android 留出 8 GiB。",
                 15, MUTED, false), 6);
         add(content, label(browser ? "请使用 Wi-Fi。网络和保存位置由浏览器管理。"
@@ -879,6 +918,37 @@ public final class SlateActivity extends Activity {
         }
     }
 
+    private void trialOptions() {
+        LinearLayout content = group(false);
+        Dialog dialog = panel(trialLimit(), panelWidth(548), content);
+        add(content, label(CACHE_MISMATCH + "重新下载或清理暂存文件都无法解决这个问题。", 16, PEACH, true), 0);
+        add(content, label(keepDownloads(), 16, FG, false), 10);
+        String next;
+        if (MacTarget.installed(this, MacTarget.LATEST)) {
+            next = "仍要尝试启动";
+        } else if (!MacTarget.canPrepare(this)) {
+            add(content, label("独立系统目录已保留。可在向导中查看上次安装的情况。", 15, MUTED, false), 10);
+            next = "查看安装向导";
+        } else if (FirmwareDownload.downloaded(this)) {
+            add(content, label("四个组件已下载，建议保留文件，等待运行库适配。", 15, MUTED, false), 10);
+            next = "查看安装向导";
+        } else {
+            long saved = FirmwareDownload.have(this);
+            String remaining = Setup.bytes(Math.max(0, Device.MAC.downloadTotal() - saved));
+            add(content, label((saved > 0 ? "续传还需约 " : "首次下载约需 ") + remaining
+                    + "。进入向导后需手动确认才会下载。", 16, FG, true), 14);
+            add(content, label("请确认你有权使用该软件。开始下载需连接非计费 Wi-Fi，中途切换网络可能产生流量费用。",
+                    15, MUTED, false), 8);
+            next = saved > 0 ? "仍要进入续传向导" : "仍要进入准备向导";
+        }
+        add(content, switchButton(dialog, MacTarget.DEFAULT), 18);
+        add(content, action(next, FG, v -> {
+            dialog.dismiss();
+            launch(false);
+        }), 8);
+        dialog.show();
+    }
+
     private void startMac() {
         if (MacTarget.switching()) return;
         if (trial != MacTarget.LATEST.equals(MacTarget.current())) {
@@ -886,24 +956,13 @@ public final class SlateActivity extends Activity {
             return;
         }
         if (Device.current(this)!=Device.MAC) { sheet("设备选择异常","请在设置中选择 Mac 后重试。"); return; }
-        if (MacTarget.installed(this, MacTarget.current()) || DownloadService.running()) { launch(false); return; }
-        String download=SpaceGuard.size(Math.max(0,Device.MAC.downloadTotal()-received));
         if (trial) {
-            if (!MacTarget.canPrepare(this)) {
-                launch(false);
-                return;
-            }
-            String preparation = FirmwareDownload.downloaded(this)
-                    ? "所需组件已下载，请在向导中确认安装。"
-                    : "在线准备还需下载约 " + download + " 的组件，请在向导中手动确认。"
-                            + "开始下载需连接非计费 Wi-Fi，中途切换网络可能产生流量费用。";
-            new AlertDialog.Builder(this).setTitle("单独准备 macOS " + Device.MAC.version)
-                    .setMessage("使用独立目录，保留原系统。安装、首次登录和桌面启动尚未验证。\n\n"
-                            + preparation + "\n\n请确认你有权使用该软件。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("进入向导", (d, i) -> launch(false)).show();
+            if (DownloadService.running() || macRunning) launch(false);
+            else trialOptions();
             return;
         }
+        if (MacTarget.installed(this, MacTarget.current()) || DownloadService.running()) { launch(false); return; }
+        String download=SpaceGuard.size(Math.max(0,Device.MAC.downloadTotal()-received));
         new AlertDialog.Builder(this).setTitle("准备 macOS "+Device.MAC.version)
             .setMessage("向导会检查处理器、GPU、存储和后台运行条件。在线安装将从 Apple 下载约 "+download+
                 "。自动下载仅在开始时检查非计费网络，切换网络可能产生流量费用。\n\n请确认你有权使用该软件。安装使用应用私有目录，无需刷机。"+
