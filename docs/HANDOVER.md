@@ -64,6 +64,8 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 ### 会话内控制台
 
 - 从 macOS 返回启动页时保留来宾和会话界面。启动页与顶部控制栏均可打开控制台。控制栏的「显示桌面」发送 F11，再点一次可恢复窗口。
+- 保活通知进入会话使用 `NEW_TASK | CLEAR_TOP | SINGLE_TOP`：已有 MainActivity 时移除其上的启动页并复用会话，冷启动仍进入 MainActivity。
+- 后台服务只保活来宾进程；MainActivity 完全离开前台并进入 `onStop` 时关闭 AudioLink，回到会话后重新连接。播放突发时才请求 Android 音频焦点，瞬时丢失会静音或衰减，永久丢失后等下一次突发再申请；本次不扩大后台播放。
 - 会话控制台提供「返回启动页」和「显示连接状态」。后者按需读取最近画面、传输路径、来宾最高请求刷新率及 Android 显示模式。
 - 两个入口都提供应用设置、性能与资源、检查更新、重启和关闭。确认关闭会直接结束来宾进程，未保存的工作可能丢失。
 - 性能与资源：Android 总内存/可用/低内存阈值（动态共享，无固定上限）；刷新率自动/60/30；GPU 驱动自动/Turnip/PanVK/系统；性能浮层；`ikernel.args` 中的 `--p-cores WindowServer,WindowManager,Finder`、`--home-cores`（重启生效）。

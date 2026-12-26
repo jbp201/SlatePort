@@ -293,6 +293,11 @@ def overlay(source, *, beta=False):
             s = sub(s, "private static void extract(Activity a, String name) {",
                     "private static void extract(Activity a, String name) {\n"
                     "        if (!SpaceGuard.canExtract(a, name)) return;")
+        if f.name == "BackgroundService.java" and not beta:
+            s = sub(s,
+                    "new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)",
+                    "new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK\n"
+                    "                        | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)")
         if f.name == "FirmwareInstall.java":
             s = sub(s, "            AndroidFolder.stop(device);",
                     "            if (device == Device.MAC) MacDefaults.seed(staging);\n"
