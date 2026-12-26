@@ -15,9 +15,11 @@ os.chdir(root)
 with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
                     "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
-                    "tests/PlanTest.java"], check=True)
+                    "app/PerformancePollCadence.java", "tests/PlanTest.java",
+                    "tests/PerformancePollCadenceTest.java"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",
                     *sys.argv[1:]], check=True)
+    subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PerformancePollCadenceTest"], check=True)
 apk = root / "dist" / ("SlatePort-v" + VERSION + ".apk")
 if apk.is_file():
     beta = build.beta_inputs()

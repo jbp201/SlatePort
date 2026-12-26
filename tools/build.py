@@ -389,6 +389,50 @@ def overlay(source, *, beta=False):
                     '        bar.addView(desktop);')
             s = shortcuts.inject(s, sub)
         if f.name == "PanelView.java":
+            s = sub(s, "    private long linkFrames;           // guarded by lock",
+                    "    private long linkFrames;           // guarded by lock\n"
+                    "    private Runnable performanceFrameListener; // guarded by lock\n"
+                    "    private long lastPerformanceDisplayFrames = -1; // guarded by lock\n"
+                    "    private long lastPerformanceLinkFrames = -1; // guarded by lock")
+            s = sub(s, """    void sampleFrames() {
+        // The diagnostics window may be on a different display or running at a
+        // different rate. Record the panel's rate alongside the frame sample.
+        Display display = getDisplay();
+        int hz = display == null ? 0 : Math.round(display.getRefreshRate());
+        synchronized (lock) {
+            if (stats != null && stats == Kernel.stats && !stats.ended())
+                stats.sample(android.os.SystemClock.elapsedRealtime(), DisplayLink.frames() + linkFrames - linkBaseline,
+                        externalHolder == null ? hz : 0);
+        }
+    }""", """    void performanceFrameListener(Runnable listener) {
+        synchronized (lock) {
+            performanceFrameListener = listener;
+            lastPerformanceDisplayFrames = listener == null ? -1 : DisplayLink.frames();
+            lastPerformanceLinkFrames = listener == null ? -1 : linkFrames;
+        }
+    }
+
+    void sampleFrames() {
+        // The diagnostics window may be on a different display or running at a
+        // different rate. Record the panel's rate alongside the frame sample.
+        Display display = getDisplay();
+        int hz = display == null ? 0 : Math.round(display.getRefreshRate());
+        long displayFrames = DisplayLink.frames();
+        Runnable wake = null;
+        synchronized (lock) {
+            if (stats != null && stats == Kernel.stats && !stats.ended())
+                stats.sample(android.os.SystemClock.elapsedRealtime(), displayFrames + linkFrames - linkBaseline,
+                        externalHolder == null ? hz : 0);
+            if (performanceFrameListener != null) {
+                if (lastPerformanceDisplayFrames >= 0 &&
+                        (displayFrames > lastPerformanceDisplayFrames || linkFrames > lastPerformanceLinkFrames))
+                    wake = performanceFrameListener;
+                lastPerformanceDisplayFrames = displayFrames;
+                lastPerformanceLinkFrames = linkFrames;
+            }
+        }
+        if (wake != null) post(wake);
+    }""")
             s = sub(s, "    PerformanceSnapshot performanceSnapshot() {",
                     """    long bitmapFrameSize() {
         synchronized (lock) {
@@ -429,6 +473,50 @@ def overlay(source, *, beta=False):
                 s = sub(s, anchor, anchor + "\n        if (handleMacPen(e)) return true;")
             s = sub(s, "    void cancelTouches() {", "    void cancelTouches() {\n        slatePenDown = false;")
         if f.name == "PerformanceOverlay.java":
+            s = sub(s, "final class PerformanceOverlay extends TextView {",
+                    "final class PerformanceOverlay extends TextView {\n"
+                    "    private final PerformancePollCadence cadence = new PerformancePollCadence();")
+            s = sub(s, "    private final PanelView panel;",
+                    "    private final PanelView panel;\n"
+                    "    private final Runnable frameActivity = this::onFrameActivity;")
+            s = sub(s, "            update();\n            postDelayed(this, SAMPLE_MS);",
+                    "            postDelayed(this, update());")
+            s = sub(s, "        removeCallbacks(sample);\n        running = true;",
+                    "        removeCallbacks(sample);\n        resetCadence();\n        running = true;")
+            s = sub(s, "        running = false;\n        removeCallbacks(sample);",
+                    "        running = false;\n        removeCallbacks(sample);\n        resetCadence();")
+            s = sub(s, "    private String readDriver() {",
+                    """    private void resetCadence() {
+        if (cadence.reset()) panel.performanceFrameListener(null);
+        panel.removeCallbacks(frameActivity);
+    }
+
+    private void setFrameListener(boolean enabled) {
+        if (cadence.updateFrameListener(enabled))
+            panel.performanceFrameListener(enabled ? frameActivity : null);
+    }
+
+    private void onFrameActivity() {
+        if (!running) return;
+        setFrameListener(false);
+        removeCallbacks(sample);
+        post(sample);
+    }
+
+    private String readDriver() {""")
+            s = sub(s, "    private void update() {", "    private long update() {")
+            s = sub(s, "        if (reconnected) {\n            driver = readDriver();",
+                    "        if (reconnected) {\n            resetCadence();\n            driver = readDriver();")
+            s = sub(s, "            renderWaiting(state);\n            return;\n        }\n        if (driver == null && displays > displayFrames)",
+                    "            renderWaiting(state);\n            return SAMPLE_MS;\n        }\n"
+                    "        boolean flowing = displays > displayFrames || state.linkFrames > linkFrames;\n"
+                    "        if (driver == null && displays > displayFrames)")
+            s = sub(s, "        if (!s.valid) {\n            renderWaiting(state);\n            return;\n        }\n        renderSample(s, state);",
+                    "        if (!s.valid) {\n            resetCadence();\n            renderWaiting(state);\n            return SAMPLE_MS;\n        }\n"
+                    "        renderSample(s, state);\n"
+                    "        long delay = cadence.nextDelayMillis(flowing, state.connected && state.panelOn);\n"
+                    "        setFrameListener(delay == PerformancePollCadence.IDLE_MS);\n"
+                    "        return delay;")
             s = sub(s, '        setText(first + "\\n" + secondLine(state));',
                     '        renderText(first + "\\n" + secondLine(state));')
             s = sub(s, '        setText(formatFirstLine(s, modeHz()) + "\\n" + secondLine(state));',
