@@ -40,11 +40,12 @@ if apk.is_file():
             assert expected == z.read(path)
         if native:
             assert b"mac-12-slate" in z.read("lib/arm64-v8a/libfwprep.so")
-            assert b"26B131" in z.read("lib/arm64-v8a/libfwprep.so")
             assert b"/dev/disk1s2" in z.read("lib/arm64-v8a/libikernel.so")
         assert z.read("assets/SlatePort-NOTICE.md") == build.slate_notice(beta is not None)
         assert "assets/NOTICES.txt" in names
         dex = z.read("classes.dex")
+        assert any(b"26B131" in z.read(name) for name in names
+                   if name.startswith("classes") and name.endswith(".dex"))
         for x in (b"Lio/github/jbp201/slateport/SlateActivity;", b"Ldev/idroid/panel/DisplayLink;",
                   b"Lio/github/jbp201/slateport/SlateShortcuts;",
                   b"Lio/github/jbp201/slateport/MacDisplayProfile;",
