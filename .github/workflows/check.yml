@@ -27,7 +27,7 @@ jobs:
         run: |
           python -c "import sys; sys.path.insert(0, 'tools'); import build; build.CACHE.mkdir(exist_ok=True); build.fetch('source.zip', build.SOURCE)"
 
-      - name: JVM policy tests and catalog parser sample check
+      - name: SlatePort policy tests
         run: python tools/test.py
 
       - name: Overlay anchor and JNI bridge audit

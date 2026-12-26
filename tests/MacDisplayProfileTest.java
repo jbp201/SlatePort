@@ -26,12 +26,10 @@ public final class MacDisplayProfileTest {
     }
 
     public static void main(String[] args) {
-        expect("mac_local_max_width".equals(MacDisplayProfile.capKey("26B131")));
-        expect("mac_local_max_width.26C91".equals(MacDisplayProfile.capKey("26C91")));
-        expect("resolution".equals(MacDisplayProfile.legacyKey("resolution","26B131")));
-        expect("resolution.26C91".equals(MacDisplayProfile.legacyKey("resolution","26C91")));
-        expect("mac_local_max_width.custom".equals(MacDisplayProfile.customKey("26B131")));
-        expect("mac_local_max_width.custom.26C91".equals(MacDisplayProfile.customKey("26C91")));
+        expect("mac_local_max_width".equals(MacDisplayProfile.capKey()));
+        expect("mac_display_profile_migrated".equals(MacDisplayProfile.migratedKey()));
+        expect("resolution".equals(MacDisplayProfile.legacyKey("resolution")));
+        expect("mac_local_max_width.custom".equals(MacDisplayProfile.customKey()));
 
         expect("AUTO".equals(MacDisplayProfile.migrateCap(true,0,false,0,"W1920")));
         expect("W1920".equals(MacDisplayProfile.migrateCap(true,1920,false,0,"W1600")));
@@ -47,32 +45,25 @@ public final class MacDisplayProfileTest {
         expect(MacDisplayProfile.capForWidth(2000)==null);
 
         MemoryStore store=new MemoryStore();
-        expect(MacDisplayProfile.saveSelection(store,"26B131","W1920",true));
-        expect(MacDisplayProfile.saveSelection(store,"26C91","W3200",true));
-        expect("W1920".equals(MacDisplayProfile.selectedCap(store,"26B131")));
-        expect("W3200".equals(MacDisplayProfile.selectedCap(store,"26C91")));
-        expect("true".equals(store.values.get(MacDisplayProfile.migratedKey("26B131"))));
+        expect(MacDisplayProfile.saveSelection(store,"W1920",true));
+        expect("W1920".equals(MacDisplayProfile.selectedCap(store)));
+        expect("true".equals(store.values.get(MacDisplayProfile.migratedKey())));
+        expect(store.values.containsKey("mac_local_max_width"));
+        expect(store.values.size()==2);
         Map<String,String> beforeCanceledSelection=store.snapshot();
-        expect(!MacDisplayProfile.saveSelection(store,"26B131","W1600",false));
+        expect(!MacDisplayProfile.saveSelection(store,"W1600",false));
         expect(beforeCanceledSelection.equals(store.snapshot()));
-        expect(MacDisplayProfile.saveCustom(store,"26B131","W1920",true));
-        expect(MacDisplayProfile.saveCustom(store,"26C91","W3200",true));
-        expect("W1920".equals(MacDisplayProfile.customCap(store,"26B131")));
-        expect("W3200".equals(MacDisplayProfile.customCap(store,"26C91")));
-        expect(MacDisplayProfile.saveSelection(store,"26B131","W1600",true));
-        expect(MacDisplayProfile.saveSelection(store,"26C91","W2880",true));
+        expect(MacDisplayProfile.saveCustom(store,"W1920",true));
+        expect("W1920".equals(MacDisplayProfile.customCap(store)));
+        expect(MacDisplayProfile.saveSelection(store,"W1600",true));
         Map<String,String> beforeCancel=new HashMap<>(store.snapshot());
-        expect(!MacDisplayProfile.saveCustom(store,"26B131","W1600",false));
-        expect(!MacDisplayProfile.restoreCustom(store,"26C91",false));
+        expect(!MacDisplayProfile.saveCustom(store,"W1600",false));
+        expect(!MacDisplayProfile.restoreCustom(store,false));
         expect(beforeCancel.equals(store.snapshot()));
-        expect(MacDisplayProfile.restoreCustom(store,"26B131",true));
-        expect("W1920".equals(MacDisplayProfile.selectedCap(store,"26B131")));
-        expect("W2880".equals(MacDisplayProfile.selectedCap(store,"26C91")));
-        expect(MacDisplayProfile.restoreCustom(store,"26C91",true));
-        expect("W3200".equals(MacDisplayProfile.selectedCap(store,"26C91")));
-        expect("W1920".equals(MacDisplayProfile.selectedCap(store,"26B131")));
-        expect(!MacDisplayProfile.saveCustom(store,"26B131","W2000",true));
-        expect("W1920".equals(MacDisplayProfile.customCap(store,"26B131")));
+        expect(MacDisplayProfile.restoreCustom(store,true));
+        expect("W1920".equals(MacDisplayProfile.selectedCap(store)));
+        expect(!MacDisplayProfile.saveCustom(store,"W2000",true));
+        expect("W1920".equals(MacDisplayProfile.customCap(store)));
 
         System.out.println(cases+" Mac display profile cases passed");
     }

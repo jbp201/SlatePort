@@ -2,7 +2,7 @@
 
 ## 应用边界
 
-SlatePort 的入口为 `io.github.jbp201.slateport.SlateActivity`。它负责存储预算、显示策略、公开版本目录和 Mac 启动决策。向导在本地完成检查，并通过上游 DownloadService 下载、准备固件。固件就绪后由 MainActivity 启动兼容层。Android 宿主的 Linux 内核、文件系统和 Vulkan 仍负责底层执行。没有平板固件、引导分区或硬件驱动刷写步骤。
+SlatePort 的入口为 `io.github.jbp201.slateport.SlateActivity`。它负责存储预算、显示策略、支持目标信息和 Mac 启动决策。向导在本地完成检查，并通过上游 DownloadService 在线准备 macOS 27.2.1 固件，或使用本地 IPSW 向导。固件就绪后由 MainActivity 启动兼容层。Android 宿主的 Linux 内核、文件系统和 Vulkan 仍负责底层执行。没有平板固件、引导分区或硬件驱动刷写步骤。
 
 构建脚本固定源码与原生库的配套版本。对上游的修改在打包阶段应用，若待修改代码结构不符，构建中止。四个仅保留 JNI 原生声明的类沿用二进制接口名称，图形帧事件转发到新包名下的显示组件。更新检查指向本项目。APK 签名由本地构建者管理。
 
@@ -12,7 +12,7 @@ SlatePort 的入口为 `io.github.jbp201.slateport.SlateActivity`。它负责存
 
 ## 测试范围
 
-- JVM 测试覆盖空间、部分下载、温控、低电量、自动下载条件、版本排序、错误机型、异常地址和目录解析。可使用 `python tools/test.py path/to/catalog.xml` 额外校验本地 Apple 目录样本。
+- JVM 测试覆盖空间、部分下载、温控、低电量、自动下载条件、版本排序、错误机型和异常地址。
 - Windows 运行 Android SDK 工具编译并校验 APK 的 v2、v3 签名。构建后测试检查原生库、入口、许可证和 JNI 桥接。
 - Android 16 模拟器测试安装、冷启动、横屏、空间不足、预算调节、显示模式和目录请求。README 配图来自这个低容量测试环境。
 
@@ -351,10 +351,14 @@ Windows 最终测试包 `io.github.jbp201.slateport`，v0.5.2/502，35,151,759 �
 - 用只读 SHA-256 校验的公开 iDroid v0.12.0 源码归档执行完整 `build.overlay()`，在临时目录完成资源链接及生成源码编译。175 个应用/资源 Java 源与 7 个隐藏 API 源均由 `javac --release 8` 编译成功；出现 18 条上游 Kotlin 注解枚举缺失警告，命令返回 0。仅进行资源链接，没有运行 D8、生成完整 APK 或签名。
 - 未在 Y900 安装、未操作设备、未触碰 IPSW 或私钥、未推送。26C91 缓存 UUID `b24f50e5a1503af684dfd76c8ae3be44` 仍无已验证专用配置，安装继续拒绝，26C91 启动和 Darwin 接口仍未验证。
 
-## 0.11.0 运行恢复路由与更新轮询（累计源码候选，未实机安装）
+## 0.11.0 运行恢复路由与更新轮询（后续公开版本）
 
 - 将运行通知恢复和更新轮询两项改动按顺序重放到已验证的 0.10.0 源码 HEAD `44b1441986595e0c264a816f9811f4552bd85537`。累计源码候选包含此前 0.10.0 的来宾准备诊断、26C91 单组件定向恢复、显示预设、固件校验和性能浮层改动。
 - `SlateUpdater` 以单一待执行回调监测当前 Activity；暂停时取消延迟任务，恢复时依照现有 metadata 重新查询或继续已保存的下载任务。未改变校验、重试和后台下载机制。
 - `BackgroundService` 的会话通知使用 `NEW_TASK | CLEAR_TOP | SINGLE_TOP`。已有会话时移除位于其上的启动页并复用 `MainActivity`；没有已有会话时按正常冷启动打开会话。未改动 macOS 版本选择和切换语义。
-- 版本 metadata 更新为 0.11.0 / versionCode 1100。尚未发布公开 Release，正按版本顺序串行安排实机验证；当前没有本版本的设备安装或运行结果。
+- 版本 metadata 更新为 0.11.0 / versionCode 1100。此记录编写时该版本尚未公开；之后成为最新公开版本。Y900 上没有本版本的安装或运行结果。
 - 验证：`python tools/test.py` 通过 8 项 macOS profile/接线 Python 测试、88 项 Plan/JVM 用例、19 项性能采样用例和 42 项显示配置用例；用固定公开 iDroid 源码归档执行 `build.overlay()`，并对生成 Java 源运行 `javac --release 8`。完整 APK 构建、Y900 测试和推送均未执行。
+
+## 0.12.0 源码状态
+
+当前源码版本为 0.12.0（versionCode 1200），Mac 目标仅为 27.2.1（26B131）。本次文档更新前没有整合测试或 Y900 安装结果；本次工作未构建 APK、未运行常规测试，也未操作平板。正式 APK 请从 GitHub [latest Release](https://github.com/jbp201/SlatePort/releases/latest) 获取。

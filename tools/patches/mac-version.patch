@@ -1,23 +1,25 @@
 diff --git a/kernel/bsd_sysctl.cpp b/kernel/bsd_sysctl.cpp
+index 0a406b2..919250d 100644
 --- a/kernel/bsd_sysctl.cpp
 +++ b/kernel/bsd_sysctl.cpp
-@@ -82,4 +82,15 @@
- const char* boot_session_uuid() {
+@@ -83,6 +83,15 @@ const char* boot_session_uuid() {
    return g_boot_session_uuid;
-+}
-+
+ }
+ 
 +// A legacy Mac root can lack identity. Never expose the phone defaults or mix releases.
 +struct ProductVersion { const char* version; const char* build; };
 +
 +ProductVersion product_version() {
 +  const auto& id = identity::get();
 +  if (!loader::is_macos()) return {id.os_version, id.os_build};
-+  if (!strcmp(id.machine, "MacBookAir10,1") && !strcmp(id.os_version, "27.3.1") && !strcmp(id.os_build, "26C91"))
-+    return {id.os_version, id.os_build};
 +  return {"27.2.1", "26B131"};
- }
- 
-@@ -104,7 +115,7 @@
++}
++
+ const Entry kEntries[] = {
+     {"kern.ostype", {1, 1}, [] { return str("Darwin"); }},
+     {"kern.osrelease", {1, 2}, [] { return str("27.2.0"); }},
+@@ -103,9 +112,9 @@ const Entry kEntries[] = {
+     {"kern.maxfilesperproc", {1, 29}, [] { return i32(10240); }},
      {"kern.maxprocperuid", {1, 30}, [] { return i32(1000); }},
      {"kern.usrstack64", {1, 59}, [] { return i64(0x170000000); }},
 -    {"kern.osversion", {1, 65}, [] { return str(loader::is_macos() ? "26B131" : identity::get().os_build); }},
@@ -28,10 +30,13 @@ diff --git a/kernel/bsd_sysctl.cpp b/kernel/bsd_sysctl.cpp
 +    {"kern.osproductversioncompat", {0}, [] { return str(product_version().version); }},
      {"kern.osreleasetype", {0}, [] { return str("User"); }},
      {"kern.secure_kernel", {0}, [] { return i32(1); }},
+     // Without a controller bluetoothd would exit on chip boot failure and
 diff --git a/tools/fwprep/identity.go b/tools/fwprep/identity.go
+index a08b93e..91f70ac 100644
 --- a/tools/fwprep/identity.go
 +++ b/tools/fwprep/identity.go
-@@ -31,4 +31,31 @@
+@@ -30,6 +30,31 @@ var panels = map[string][3]int{
+ 	"iPad14,1": {1488, 2266, 326}, "iPad14,2": {1488, 2266, 326},
  }
  
 +type systemVersion struct {
@@ -54,8 +59,6 @@ diff --git a/tools/fwprep/identity.go b/tools/fwprep/identity.go
 +		switch {
 +		case sv.ProductVersion == "27.2.1" && sv.ProductBuildVersion == "26B131":
 +			return 27<<24 | 2<<16 | 1<<8, 26<<21 | 1<<16 | 131<<5, nil
-+		case sv.ProductVersion == "27.3.1" && sv.ProductBuildVersion == "26C91":
-+			return 27<<24 | 3<<16 | 1<<8, 26<<21 | 2<<16 | 91<<5, nil
 +		}
 +	}
 +	return 0, 0, fmt.Errorf("SystemVersion.plist: unsupported %q %q (%q)", sv.ProductName, sv.ProductVersion, sv.ProductBuildVersion)
@@ -63,12 +66,19 @@ diff --git a/tools/fwprep/identity.go b/tools/fwprep/identity.go
 +
  // writeIdentity writes or removes the identity beside the registry in dir, which is
  // System/Library/Caches/idroid of a root (or of a directory with nothing else in it).
-@@ -58,13 +85,15 @@
+ func writeIdentity(dir string, dt *dtNode) error {
+@@ -57,19 +82,27 @@ func writeIdentity(dir string, dt *dtNode) error {
+ 	if strings.HasPrefix(model, "iPad") {
  		lines = append(lines, "hostname=iPad")
  	}
 -	var sv struct {
 -		ProductVersion      string
 -		ProductBuildVersion string
+-	}
+-	root := filepath.Join(dir, "../../../..")
+-	if b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist")); err == nil {
+-		if _, err := plist.Unmarshal(b, &sv); err == nil {
+-			lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
 +	sv, err := readSystemVersion(filepath.Join(dir, "../../../.."))
 +	if model == macDevice && !os.IsNotExist(err) {
 +		if err != nil {
@@ -76,18 +86,13 @@ diff --git a/tools/fwprep/identity.go b/tools/fwprep/identity.go
 +		}
 +		if _, _, err := sv.macStamps(); err != nil {
 +			return err
-+		}
+ 		}
  	}
--	root := filepath.Join(dir, "../../../..")
--	if b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist")); err == nil {
--		if _, err := plist.Unmarshal(b, &sv); err == nil {
--			lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
--		}
 +	if err == nil {
 +		lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
- 	}
++	}
  	if p, ok := panels[model]; ok {
-@@ -72,4 +101,10 @@
+ 		lines = append(lines, fmt.Sprintf("panel_width=%d", p[0]), fmt.Sprintf("panel_height=%d", p[1]),
  			fmt.Sprintf("panel_ppi=%d", p[2]))
  	}
 -	return writeFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"))
@@ -99,67 +104,15 @@ diff --git a/tools/fwprep/identity.go b/tools/fwprep/identity.go
 +	}
 +	return writeFileAtomic(path, []byte(data))
  }
-diff --git a/tools/fwprep/registry.go b/tools/fwprep/registry.go
---- a/tools/fwprep/registry.go
-+++ b/tools/fwprep/registry.go
-@@ -1057,4 +1057,8 @@
- 	if keptErr == nil {
- 		if regOK && string(stamp) == stampFor(dt) {
-+			// The registry stamp covers its layout, not the root's installed OS.
-+			if isMacTree(dt) {
-+				return false, writeIdentity(dir, dt)
-+			}
- 			return false, nil
- 		}
-diff --git a/tools/fwprep/macos.go b/tools/fwprep/macos.go
---- a/tools/fwprep/macos.go
-+++ b/tools/fwprep/macos.go
-@@ -2464,4 +2464,13 @@
- // macOS LoginWindow and Aqua desktop for user "darwin" (password "darwin").
- func prepareMacOSData(root string) error {
-+	sv, err := readSystemVersion(root)
-+	if err != nil {
-+		return fmt.Errorf("SystemVersion.plist: %w", err)
-+	}
-+	versionStamp, buildStamp, err := sv.macStamps()
-+	if err != nil {
-+		return err
-+	}
-+
- 	// Android app processes inherit umask 0077 from Zygote; clear it while creating guest
- 	// directories and files so non-root macOS daemons and user "darwin" can traverse them.
-@@ -2638,9 +2647,9 @@
- 	prefsDir := filepath.Join(root, "Users/darwin/Library/Preferences")
- 	lw := map[string]any{
--		"SystemVersionStampAsNumber": 453116160,
--		"BuildVersionStampAsNumber":  54595680,
--		"SystemVersionStampAsString": "27.2.1",
--		"BuildVersionStampAsString":  "26B131",
--		"MiniBuddyLaunchedForBuild":  "26B131",
-+		"SystemVersionStampAsNumber": versionStamp,
-+		"BuildVersionStampAsNumber":  buildStamp,
-+		"SystemVersionStampAsString": sv.ProductVersion,
-+		"BuildVersionStampAsString":  sv.ProductBuildVersion,
-+		"MiniBuddyLaunchedForBuild":  sv.ProductBuildVersion,
- 	}
- 	if err := writePlistIfMissing(filepath.Join(prefsDir, "loginwindow.plist"), lw); err != nil {
-@@ -2660,6 +2669,6 @@
- 		"DidSeeSiriSetup":             true,
- 		"DidSeeTouchIDSetup":          true,
--		"LastSeenBuddyBuildVersion":   "26B131",
--		"LastSeenCloudProductVersion": "27.2.1",
-+		"LastSeenBuddyBuildVersion":   sv.ProductBuildVersion,
-+		"LastSeenCloudProductVersion": sv.ProductVersion,
- 		"RunNonInteractive":           true,
- 	}
 diff --git a/tools/fwprep/launchd_test.go b/tools/fwprep/launchd_test.go
+index fb1a022..f4d5e5e 100644
 --- a/tools/fwprep/launchd_test.go
 +++ b/tools/fwprep/launchd_test.go
-@@ -1800,5 +1800,42 @@
+@@ -1799,7 +1799,43 @@ func TestLskddDisabled(t *testing.T) {
+ }
  
  func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
 +	t.Run("26B131", func(t *testing.T) { checkMacOSData(t, "27.2.1", "26B131", 453116160, 54595680) })
-+	t.Run("26C91", func(t *testing.T) { checkMacOSData(t, "27.3.1", "26C91", 453181696, 54659936) })
 +}
 +
 +func checkMacOSData(t *testing.T, version, build string, versionStamp, buildStamp uint64) {
@@ -198,10 +151,11 @@ diff --git a/tools/fwprep/launchd_test.go b/tools/fwprep/launchd_test.go
 +
  	// Seed minimal SSV layout: templates, launchd.plist, and 3 sample LaunchAgents (core, disabled, non-core).
  	for _, d := range []string{
-@@ -1855,4 +1892,13 @@
+ 		"System/Library/Templates/Data/private/etc",
+@@ -1855,6 +1891,15 @@ func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
  	if err := prepareMacOSData(root); err != nil {
  		t.Fatalf("prepareMacOSData: %v", err)
-+	}
+ 	}
 +	prefsDir := filepath.Join(root, "Users/darwin/Library/Preferences")
 +	lw := readMacPlist(t, filepath.Join(prefsDir, "com.apple.loginwindow.plist"))
 +	sa := readMacPlist(t, filepath.Join(prefsDir, "com.apple.SetupAssistant.plist"))
@@ -210,5 +164,70 @@ diff --git a/tools/fwprep/launchd_test.go b/tools/fwprep/launchd_test.go
 +		lw["MiniBuddyLaunchedForBuild"] != build ||
 +		sa["LastSeenCloudProductVersion"] != version || sa["LastSeenBuddyBuildVersion"] != build {
 +		t.Fatal("first-login preferences do not match SystemVersion.plist")
- 	}
++	}
  
+ 	// Verify /.resolve/33 -> .. symlink and non-0700/0600 permissions.
+ 	if target, err := os.Readlink(filepath.Join(root, ".resolve/33")); err != nil || target != ".." {
+diff --git a/tools/fwprep/macos.go b/tools/fwprep/macos.go
+index e9ecc6a..7df2643 100644
+--- a/tools/fwprep/macos.go
++++ b/tools/fwprep/macos.go
+@@ -2435,6 +2435,15 @@ func preferMacLoginJPEG(root string) error {
+ // prepareMacOSData initializes a macOS root extracted from an IPSW so it boots directly to the
+ // macOS LoginWindow and Aqua desktop for user "darwin" (password "darwin").
+ func prepareMacOSData(root string) error {
++	sv, err := readSystemVersion(root)
++	if err != nil {
++		return fmt.Errorf("SystemVersion.plist: %w", err)
++	}
++	versionStamp, buildStamp, err := sv.macStamps()
++	if err != nil {
++		return err
++	}
++
+ 	// Android app processes inherit umask 0077 from Zygote; clear it while creating guest
+ 	// directories and files so non-root macOS daemons and user "darwin" can traverse them.
+ 	oldMask := syscall.Umask(0)
+@@ -2609,11 +2618,11 @@ func prepareMacOSData(root string) error {
+ 	// user password, login settings, and Dock customizations), plus repeatable system flags.
+ 	prefsDir := filepath.Join(root, "Users/darwin/Library/Preferences")
+ 	lw := map[string]any{
+-		"SystemVersionStampAsNumber": 453116160,
+-		"BuildVersionStampAsNumber":  54595680,
+-		"SystemVersionStampAsString": "27.2.1",
+-		"BuildVersionStampAsString":  "26B131",
+-		"MiniBuddyLaunchedForBuild":  "26B131",
++		"SystemVersionStampAsNumber": versionStamp,
++		"BuildVersionStampAsNumber":  buildStamp,
++		"SystemVersionStampAsString": sv.ProductVersion,
++		"BuildVersionStampAsString":  sv.ProductBuildVersion,
++		"MiniBuddyLaunchedForBuild":  sv.ProductBuildVersion,
+ 	}
+ 	if err := writePlistIfMissing(filepath.Join(prefsDir, "loginwindow.plist"), lw); err != nil {
+ 		return err
+@@ -2631,8 +2640,8 @@ func prepareMacOSData(root string) error {
+ 		"DidSeeScreenTime":            true,
+ 		"DidSeeSiriSetup":             true,
+ 		"DidSeeTouchIDSetup":          true,
+-		"LastSeenBuddyBuildVersion":   "26B131",
+-		"LastSeenCloudProductVersion": "27.2.1",
++		"LastSeenBuddyBuildVersion":   sv.ProductBuildVersion,
++		"LastSeenCloudProductVersion": sv.ProductVersion,
+ 		"RunNonInteractive":           true,
+ 	}
+ 	if err := writePlistIfMissing(filepath.Join(prefsDir, "com.apple.SetupAssistant.plist"), sa); err != nil {
+diff --git a/tools/fwprep/registry.go b/tools/fwprep/registry.go
+index e3163d8..0f5186b 100644
+--- a/tools/fwprep/registry.go
++++ b/tools/fwprep/registry.go
+@@ -1056,6 +1056,10 @@ func refreshRegistry(root, tree string) (bool, error) {
+ 	dt, _, keptErr := readDeviceTree(filepath.Join(dir, registryTree))
+ 	if keptErr == nil {
+ 		if regOK && string(stamp) == stampFor(dt) {
++			// The registry stamp covers its layout, not the root's installed OS.
++			if isMacTree(dt) {
++				return false, writeIdentity(dir, dt)
++			}
+ 			return false, nil
+ 		}
+ 		if err := writeRegistry(root, dir, dt, nil); err != nil {

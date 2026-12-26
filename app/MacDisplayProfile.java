@@ -16,16 +16,10 @@ final class MacDisplayProfile {
 
     private MacDisplayProfile() {}
 
-    static String key(String base, String build) {
-        if (MacTargetBuild.DEFAULT.equals(build)) return base;
-        if (MacTargetBuild.LATEST.equals(build)) return base + "." + build;
-        throw new IllegalArgumentException("Unknown Mac build " + build);
-    }
-
-    static String capKey(String build) { return key(CAP, build); }
-    static String migratedKey(String build) { return key(MIGRATED, build); }
-    static String customKey(String build) { return key(CUSTOM, build); }
-    static String legacyKey(String name, String build) { return key(name, build); }
+    static String capKey() { return CAP; }
+    static String migratedKey() { return MIGRATED; }
+    static String customKey() { return CUSTOM; }
+    static String legacyKey(String name) { return name; }
 
     static boolean validCap(String name) {
         if (AUTO.equals(name)) return true;
@@ -59,40 +53,34 @@ final class MacDisplayProfile {
         return validCap(previousCap) ? previousCap : AUTO;
     }
 
-    static String selectedCap(Store store, String build) {
+    static String selectedCap(Store store) {
         if (store == null) return AUTO;
-        String value=store.getString(capKey(build),null);
+        String value=store.getString(capKey(),null);
         return validCap(value)?value:AUTO;
     }
 
-    static boolean saveSelection(Store store, String build, String cap, boolean confirmed) {
+    static boolean saveSelection(Store store, String cap, boolean confirmed) {
         if (!confirmed || store == null || !validCap(cap)) return false;
-        store.putSelection(capKey(build),cap,migratedKey(build));
+        store.putSelection(capKey(),cap,migratedKey());
         return true;
     }
 
-    static boolean saveCustom(Store store, String build, String cap, boolean confirmed) {
+    static boolean saveCustom(Store store, String cap, boolean confirmed) {
         if (!confirmed || store == null || !validCap(cap)) return false;
-        store.putString(customKey(build), cap);
+        store.putString(customKey(), cap);
         return true;
     }
 
-    static String customCap(Store store, String build) {
+    static String customCap(Store store) {
         if (store == null) return null;
-        String value = store.getString(customKey(build), null);
+        String value = store.getString(customKey(), null);
         return validCap(value) ? value : null;
     }
 
     /** A canceled restore is deliberately a read-only operation. */
-    static boolean restoreCustom(Store store, String build, boolean confirmed) {
+    static boolean restoreCustom(Store store, boolean confirmed) {
         if (!confirmed) return false;
-        String cap=customCap(store,build);
-        return cap!=null && saveSelection(store,build,cap,true);
-    }
-
-    /** Build IDs kept here so this policy can run in the plain JVM test harness. */
-    private static final class MacTargetBuild {
-        static final String DEFAULT = "26B131";
-        static final String LATEST = "26C91";
+        String cap=customCap(store);
+        return cap!=null && saveSelection(store,cap,true);
     }
 }

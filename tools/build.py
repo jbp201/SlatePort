@@ -3,7 +3,7 @@
 beta-source.zip and beta.apk to opt into the local beta build and its tests.
 
 Stable builds compile libikernel.so and libfwprep.so together from the pinned
-Orbit source with SlatePort's macOS APFS, version and install patches.
+Orbit source with SlatePort's macOS APFS and version patches.
 """
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -27,7 +27,7 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH = map(int, VERSION.split("."))
 VERSION_CODE = VERSION_MAJOR * 10_000 + VERSION_MINOR * 100 + VERSION_PATCH
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",

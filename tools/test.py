@@ -16,12 +16,11 @@ subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests
                 "-p", "test_macos_*.py"], check=True)
 with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
-                    "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
-                    "app/MacFirmwareRecovery.java", "app/PerformancePollCadence.java",
+                    "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
+                    "app/PerformancePollCadence.java",
                     "app/MacDisplayProfile.java", "app/PollGate.java", "tests/PlanTest.java",
                     "tests/PerformancePollCadenceTest.java", "tests/MacDisplayProfileTest.java"], check=True)
-    subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",
-                    *sys.argv[1:]], check=True)
+    subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PerformancePollCadenceTest"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.MacDisplayProfileTest"], check=True)
 apk = root / "dist" / ("SlatePort-v" + VERSION + ".apk")
@@ -41,7 +40,7 @@ if apk.is_file():
             assert expected == z.read(path)
         if native:
             assert b"mac-12-slate" in z.read("lib/arm64-v8a/libfwprep.so")
-            assert b"mac-26C91" in z.read("lib/arm64-v8a/libfwprep.so")
+            assert b"26B131" in z.read("lib/arm64-v8a/libfwprep.so")
             assert b"/dev/disk1s2" in z.read("lib/arm64-v8a/libikernel.so")
         assert z.read("assets/SlatePort-NOTICE.md") == build.slate_notice(beta is not None)
         assert "assets/NOTICES.txt" in names
@@ -49,7 +48,6 @@ if apk.is_file():
         for x in (b"Lio/github/jbp201/slateport/SlateActivity;", b"Ldev/idroid/panel/DisplayLink;",
                   b"Lio/github/jbp201/slateport/SlateShortcuts;",
                   b"Lio/github/jbp201/slateport/MacDisplayProfile;",
-                  b"Lio/github/jbp201/slateport/MacTarget;",
                   b"Lio/github/jbp201/slateport/SetupActivity;", b"MacBookAir10,1"):
             assert x in dex
         assert b"Ldev/idroid/panel/MainActivity;" not in dex

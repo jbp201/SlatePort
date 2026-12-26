@@ -1,116 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.jbp201.slateport;
 
-import java.io.File;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.Arrays;
-import java.util.List;
-import java.util.zip.CRC32;
 
 public final class PlanTest {
     private static int n;
     static void expect(boolean ok) { n++; if (!ok) throw new AssertionError("case "+n); }
-    static void reject(String raw) {
-        boolean rejected=false;
-        try {Catalog.parse(raw,"MacBookAir10,1");} catch(Exception expected){rejected=true;}
-        expect(rejected);
-    }
-    static String entry(String model,String v,String b) {
-        return "<key>"+model+"</key><dict><key>Restore</key><dict><key>ProductVersion</key><string>"+v+
-            "</string><key>BuildVersion</key><string>"+b+"</string><key>FirmwareURL</key>"+
-            "<string>https://updates.cdn-apple.com/test/UniversalMac_"+v+"_"+b+"_Restore.ipsw</string></dict></dict>";
-    }
-    static long crc(byte[] value) {
-        CRC32 crc = new CRC32();
-        crc.update(value);
-        return crc.getValue();
-    }
-    static void macFirmwareRecovery() throws Exception {
-        Path home = Files.createTempDirectory("slate-26c91-home");
-        Path firmware = Files.createDirectory(home.resolve("firmware"));
-        Path staging = Files.createDirectory(home.resolve("root.new"));
-        Path stagingMarker = staging.resolve("synthetic-state");
-        byte[] stagingBytes = "leave staging alone".getBytes(StandardCharsets.US_ASCII);
-        Files.write(stagingMarker, stagingBytes);
-        String[] members = {
-            "Firmware/all_flash/DeviceTree.j313ap.im4p",
-            "141-78526-093.dmg",
-            "141-78703-092.dmg.aea",
-            "141-78788-090.dmg.aea"
-        };
-        byte[][] expected = {
-            "tree".getBytes(StandardCharsets.US_ASCII),
-            "app-os".getBytes(StandardCharsets.US_ASCII),
-            "system-os".getBytes(StandardCharsets.US_ASCII),
-            "os-volume".getBytes(StandardCharsets.US_ASCII)
-        };
-        long[] sizes = new long[expected.length], crcs = new long[expected.length];
-        try {
-            for (int i = 0; i < members.length; i++) {
-                String name = new File(members[i]).getName();
-                sizes[i] = expected[i].length;
-                crcs[i] = crc(expected[i]);
-                byte[] bytes = expected[i].clone();
-                if (i == 2) bytes[0] ^= 1;  // Same length, wrong CRC.
-                Files.write(firmware.resolve(name), bytes);
-            }
-            Path part = firmware.resolve("141-78703-092.dmg.aea.part");
-            Path chunks = firmware.resolve("141-78703-092.dmg.aea.part.chunks");
-            byte[] partial = "resumable bytes".getBytes(StandardCharsets.US_ASCII);
-            byte[] progress = "0+15\n".getBytes(StandardCharsets.US_ASCII);
-            Files.write(part, partial);
-            Files.write(chunks, progress);
-
-            List<String> repaired = MacFirmwareRecovery.removeCorrupt(firmware.toFile(), members,
-                    sizes, crcs, MacFirmwareRecovery::crc);
-            expect(repaired.size() == 1 && repaired.get(0).contains("141-78703-092.dmg.aea")
-                    && repaired.get(0).contains("CRC32 mismatch"));
-            expect(Files.notExists(firmware.resolve("141-78703-092.dmg.aea"), LinkOption.NOFOLLOW_LINKS));
-            for (int i : new int[] {0, 1, 3}) {
-                expect(Arrays.equals(Files.readAllBytes(firmware.resolve(new File(members[i]).getName())), expected[i]));
-            }
-            expect(Arrays.equals(Files.readAllBytes(part), partial)
-                    && Arrays.equals(Files.readAllBytes(chunks), progress));
-            expect(Arrays.equals(Files.readAllBytes(stagingMarker), stagingBytes));
-
-            Files.write(firmware.resolve("141-78703-092.dmg.aea"), expected[2]);
-            expect(MacFirmwareRecovery.removeCorrupt(firmware.toFile(), members, sizes, crcs,
-                    MacFirmwareRecovery::crc).isEmpty());
-
-            Path tree = firmware.resolve("DeviceTree.j313ap.im4p");
-            Files.write(tree, new byte[] {1});
-            List<String> shortFile = MacFirmwareRecovery.removeCorrupt(firmware.toFile(), members,
-                    sizes, crcs, MacFirmwareRecovery::crc);
-            expect(shortFile.size() == 1 && shortFile.get(0).contains("size 1/4")
-                    && Files.notExists(tree, LinkOption.NOFOLLOW_LINKS));
-            expect(Arrays.equals(Files.readAllBytes(firmware.resolve("141-78526-093.dmg")), expected[1])
-                    && Arrays.equals(Files.readAllBytes(firmware.resolve("141-78703-092.dmg.aea")), expected[2])
-                    && Arrays.equals(Files.readAllBytes(firmware.resolve("141-78788-090.dmg.aea")), expected[3]));
-            Files.write(tree, expected[0]);
-
-            Files.write(firmware.resolve("DeviceTree.j313ap.im4p"), new byte[] {1});
-            Path conflict = firmware.resolve("141-78788-090.dmg.aea");
-            Files.delete(conflict);
-            Files.createDirectory(conflict);
-            boolean rejected = false;
-            try {
-                MacFirmwareRecovery.removeCorrupt(firmware.toFile(), members, sizes, crcs,
-                        MacFirmwareRecovery::crc);
-            } catch (IOException expectedFailure) {
-                rejected = expectedFailure.getMessage().contains("left untouched")
-                        && expectedFailure.getMessage().contains(conflict.getFileName().toString());
-            }
-            expect(rejected && Files.size(firmware.resolve("DeviceTree.j313ap.im4p")) == 1
-                    && Files.isDirectory(conflict, LinkOption.NOFOLLOW_LINKS));
-        } finally {
-            try (java.util.stream.Stream<Path> all = Files.walk(home)) {
-                for (Path path : all.sorted(java.util.Comparator.reverseOrder()).toArray(Path[]::new))
-                    Files.deleteIfExists(path);
-            }
-        }
-    }
     public static void main(String[] args) throws Exception {
         PollGate polls = new PollGate();
         expect(polls.schedule());
@@ -132,7 +28,6 @@ public final class PlanTest {
         expect(Plan.remaining(1024*g,100*g,Plan.MIN)==0);
         expect(Plan.remaining(1024*g,0,Plan.MIN)==16*g);
         expect(Plan.remaining(1024*g,0,Plan.MAX+1)==0);
-        macFirmwareRecovery();
         expect(Plan.required(65*g,14*g,9*g)==56*g);
         expect(Plan.required(65*g,14*g,20*g)==51*g);
         expect(!Plan.auto(true,false,false,false,70*g,65*g));
@@ -167,23 +62,8 @@ public final class PlanTest {
         expect(Plan.localGeometry(1600,1800,2880)[1]==1000);
         expect(Plan.localGeometry(1600,1080,2400)[0]==1600 && Plan.localGeometry(1600,1080,2400)[1]==720);
         expect(Plan.localGeometry(0,800,600)[0]==1920 && Plan.localGeometry(0,800,600)[1]==1080);
-        expect(Plan.version("27.10")>Plan.version("27.3.1"));
+        expect(Plan.version("27.10")>Plan.version("27.9.1"));
         expect(Plan.version("27.2b")<0);
-        String root="<plist><dict><key>MobileDeviceSoftwareVersionsByVersion</key><dict>";
-        String end="</dict></dict></plist>";
-        String mac="MacBookAir10,1";
-        String raw=root+entry("Mac17,5","32.1","31G1")+entry(mac,"27.3","26C62")+
-            entry(mac,"27.2.1","26B131")+end;
-        Catalog c=Catalog.parse(raw,mac);
-        expect(c.matches("27.3","26C62"));
-        expect(!c.matches("27.3","26C61"));
-        reject(raw.replace("https://","http://"));
-        reject(raw.replace("updates.cdn-apple.com","updates.cdn-apple.com.example.com"));
-        reject(raw.replace("updates.cdn-apple.com","evil.example@updates.cdn-apple.com"));
-        reject(raw.replace(mac,"another"));
-        reject(raw.replace("/test/","/../"));
-        reject(raw.replace("_Restore.ipsw","_Extra_Restore.ipsw"));
-        reject("<!DOCTYPE plist [<!ENTITY x 'test'>]>"+raw);
         expect(PenButtons.mask(false,0,false)==0);
         expect(PenButtons.mask(true,0,false)==1);
         expect(PenButtons.mask(true,32,false)==2);
@@ -205,10 +85,6 @@ public final class PlanTest {
                 for (Path f:all.sorted(java.util.Comparator.reverseOrder()).toArray(Path[]::new))
                     Files.deleteIfExists(f);
             }
-        }
-        if(args.length>0) {
-            Catalog apple=Catalog.parse(new String(Files.readAllBytes(Paths.get(args[0])),StandardCharsets.UTF_8),mac);
-            System.out.println("Apple retail catalog: "+apple.version+" ("+apple.build+")");
         }
         System.out.println(n+" cases passed");
     }

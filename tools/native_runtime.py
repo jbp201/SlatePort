@@ -15,8 +15,7 @@ BASE = ROOT / ".cache/slate-native"
 REV = "ef1b39e5a4d042cd524f1823180c2587aef50417"
 SOURCE = ("https://codeload.github.com/enoootina/iDroid/zip/" + REV,
           "9d0a17e5b0625e0b15a15c09cff9fa81b60879fbc912c69720cbd493ee0951a2")
-PATCHES = (ROOT / "tools/patches/mac-apfs.patch", ROOT / "tools/patches/mac-version.patch",
-           ROOT / "tools/patches/mac-26C91-install.patch")
+PATCHES = (ROOT / "tools/patches/mac-apfs.patch", ROOT / "tools/patches/mac-version.patch")
 GO = BASE / "go/bin/go.exe" if os.name == "nt" and (BASE / "go/bin/go.exe").is_file() else "go"
 NDK = "29.0.14206865"
 LIBS = ("libikernel.so", "libfwprep.so")
@@ -81,6 +80,12 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def run_go_tests(fw, env):
+    subprocess.run([GO, "test", "-run",
+                    "^Test(MacAPFSPhysicalStores|PrepareMacOSDataUmaskAndLaunchAgents)$", "."],
+                   check=True, cwd=fw, env=env)
+
+
 def build(archive, *, test=False):
     BASE.mkdir(parents=True, exist_ok=True)
     env = go_env()
@@ -102,11 +107,7 @@ def build(archive, *, test=False):
         src = prepare(archive, work, env)
         fw = src / "tools/fwprep"
         if test:
-            subprocess.run([GO, "test", "-run",
-                            "^Test(MacAPFSPhysicalStores|PrepareMacOSDataUmaskAndLaunchAgents|"
-                            "MacCachePatchProfileRequiresBuildAndUUID|UnsupportedMacCacheProfilePreservesBytes)$",
-                            "."],
-                           check=True, cwd=fw, env=env)
+            run_go_tests(fw, env)
         binary = work / "android"
         # Strip at link time so the build ID never hashes debug paths from the temporary tree.
         subprocess.run(["cmake", "-S", src, "-B", binary, "-G", "Ninja",
