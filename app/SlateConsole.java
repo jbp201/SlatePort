@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.jbp201.slateport;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Dialog;
@@ -19,6 +20,7 @@ import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.PathShape;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -76,6 +78,7 @@ final class SlateConsole extends Dialog {
         Window window = getWindow();
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setDimAmount(0.56f);
+        window.setWindowAnimations(0);
         setCanceledOnTouchOutside(true);
 
         // Limit the sheet, not the text. A short window scrolls below the fixed header.
@@ -114,6 +117,30 @@ final class SlateConsole extends Dialog {
     @Override public void onBackPressed() {
         if (childPage) mainPage();
         else super.onBackPressed();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        animatePage();
+    }
+
+    @Override protected void onStop() {
+        resetPageMotion();
+        super.onStop();
+    }
+
+    private void resetPageMotion() {
+        body.animate().cancel();
+        body.setAlpha(1);
+        body.setTranslationY(0);
+    }
+
+    private void animatePage() {
+        resetPageMotion();
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        body.setAlpha(0.6f);
+        body.setTranslationY(dp(8));
+        body.animate().alpha(1).translationY(0).setDuration(150).start();
     }
 
     private int dp(int value) {
@@ -204,10 +231,13 @@ final class SlateConsole extends Dialog {
         close.setBackground(shape(CARD, 24));
         actionable(close, "关闭控制台", 24, this::dismiss);
         header.addView(close, dp(48), dp(48));
+        if (isShowing()) animatePage();
     }
 
     private ShapeDrawable stroke(Path path, int color) {
         ShapeDrawable drawable = new ShapeDrawable(new PathShape(path, 24, 24));
+        drawable.setIntrinsicWidth(dp(24));
+        drawable.setIntrinsicHeight(dp(24));
         Paint pen = drawable.getPaint();
         pen.setColor(color);
         pen.setStyle(Paint.Style.STROKE);
@@ -265,30 +295,33 @@ final class SlateConsole extends Dialog {
         add(feature, 0);
 
         LinearLayout menu = card(14);
-        Path home = new Path();
-        home.moveTo(3,10); home.lineTo(12,3); home.lineTo(21,10);
-        home.lineTo(21,20); home.lineTo(15,20); home.lineTo(15,14);
-        home.lineTo(9,14); home.lineTo(9,20); home.lineTo(3,20); home.close();
-        ImageView homeIcon = new ImageView(getContext());
-        homeIcon.setImageDrawable(stroke(home, MINT));
-        navigation(menu, homeIcon, "返回启动页", () -> openLauncher(host));
+        if (host instanceof MainActivity) {
+            MainActivity session = (MainActivity) host;
+            navigation(menu, icon(R.drawable.ic_ui_home_diagnostics, MINT), "显示连接状态",
+                    () -> session.showDisplayStatus(this));
+            Path home = new Path();
+            home.moveTo(3,10); home.lineTo(12,3); home.lineTo(21,10);
+            home.lineTo(21,20); home.lineTo(15,20); home.lineTo(15,14);
+            home.lineTo(9,14); home.lineTo(9,20); home.lineTo(3,20); home.close();
+            ImageView homeIcon = new ImageView(getContext());
+            homeIcon.setImageDrawable(stroke(home, MINT));
+            navigation(menu, homeIcon, "返回启动页", () -> leave(session::returnToLauncher));
+        }
         navigation(menu, icon(R.drawable.ic_ui_home_controls, MINT), "应用设置",
-                () -> host.startActivity(new Intent(host, SettingsActivity.class)));
+                () -> leave(() -> host.startActivity(new Intent(host, SettingsActivity.class))));
         navigation(menu, icon(R.drawable.ic_ui_home_update, MINT), "检查更新",
-                () -> SlateUpdater.check(host, true));
+                () -> leave(() -> SlateUpdater.check(host, true)));
 
-        LinearLayout session = row();
         Path restartArc = new Path();
         restartArc.addArc(4,4,20,20,-145,290);
         restartArc.moveTo(5.5f,3); restartArc.lineTo(5.5f,8); restartArc.lineTo(10.5f,8);
         ImageView restartIcon = new ImageView(getContext());
         restartIcon.setImageDrawable(stroke(restartArc, MINT));
-        flex(session, button("重启 macOS", restartIcon, GREEN_SURFACE, MINT,
-                () -> confirm("重启 macOS", "重启将结束当前会话，未保存的文档可能丢失。", "重启", MINT, () -> restart(host))));
-        session.addView(new View(getContext()), dp(12), 1);
-        flex(session, button("关闭 macOS", icon(R.drawable.ic_ui_home_vm, PEACH), PEACH_SURFACE, PEACH,
-                () -> confirm("关闭 macOS", "关闭将结束会话并释放内存，未保存的文档可能丢失。之后可从启动页重新启动。", "关闭", PEACH, () -> stop(host))));
-        add(session, 18);
+        View restart = button("重启 macOS", restartIcon, GREEN_SURFACE, MINT,
+                () -> confirm("重启 macOS", "重启将结束当前会话，未保存的文档可能丢失。", "重启", MINT, () -> restart(host)));
+        View stop = button("关闭 macOS", icon(R.drawable.ic_ui_home_vm, PEACH), PEACH_SURFACE, PEACH,
+                () -> confirm("关闭 macOS", "关闭将结束会话并释放内存，未保存的文档可能丢失。之后可从启动页重新启动。", "关闭", PEACH, () -> stop(host)));
+        addButtons(restart, stop, 18);
     }
 
     private void navigation(LinearLayout menu, ImageView icon, String title, Action action) {
@@ -301,8 +334,26 @@ final class SlateConsole extends Dialog {
         text.setPadding(dp(13),0,dp(8),0);
         flex(item, text);
         item.addView(icon(R.drawable.ic_ui_chevron, MUTED), dp(20), dp(20));
-        actionable(item, title, 0, () -> leave(action));
+        actionable(item, title, 0, action);
         menu.addView(item, MATCH_PARENT, WRAP_CONTENT);
+    }
+
+    private boolean stackControls() {
+        android.content.res.Configuration config = host.getResources().getConfiguration();
+        return config.screenWidthDp < 400 || config.fontScale >= 1.3f;
+    }
+
+    private void addButtons(View first, View second, int gap) {
+        if (stackControls()) {
+            add(first, gap);
+            add(second, 8);
+            return;
+        }
+        LinearLayout buttons = row();
+        flex(buttons, first);
+        buttons.addView(new View(getContext()), dp(12), 1);
+        flex(buttons, second);
+        add(buttons, gap);
     }
 
     private LinearLayout button(String title, ImageView image, int bg, int color, Action action) {
@@ -327,16 +378,56 @@ final class SlateConsole extends Dialog {
         TextView warning = label(message,16,FG);
         warning.setPadding(dp(6),dp(4),dp(6),dp(10));
         add(warning,0);
-        LinearLayout buttons = row();
-        flex(buttons, button("取消", null, CARD, FG, this::mainPage));
-        buttons.addView(new View(getContext()), dp(12), 1);
-        flex(buttons, button("确认" + verb, null, accent, INK, () -> leave(action)));
-        add(buttons,16);
+        addButtons(button("取消", null, CARD, FG, this::mainPage),
+                button("确认" + verb, null, accent, INK, () -> leave(action)), 16);
     }
 
-    static void openLauncher(Activity a) {
-        a.startActivity(new Intent(a, SlateActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    private TextView reading(LinearLayout card, String title) {
+        if (card.getChildCount() > 0) divider(card, 18);
+        boolean stacked = stackControls();
+        LinearLayout item = stacked ? column() : row();
+        item.setPadding(dp(18), dp(13), dp(18), dp(13));
+        TextView key = label(title, 14, MUTED);
+        TextView value = label("", 16, FG);
+        if (stacked) {
+            item.addView(key);
+            value.setPadding(0, dp(4), 0, 0);
+            item.addView(value);
+        } else {
+            key.setPadding(0, 0, dp(12), 0);
+            item.addView(key);
+            value.setGravity(Gravity.END);
+            flex(item, value);
+        }
+        card.addView(item, MATCH_PARENT, WRAP_CONTENT);
+        return value;
+    }
+
+    void showDisplayStatus(PanelView panel, Supplier<Display> currentDisplay) {
+        page("显示连接状态", true);
+        LinearLayout readings = card(0);
+        TextView connection = reading(readings, "面板连接");
+        TextView picture = reading(readings, "最近画面");
+        TextView path = reading(readings, "画面路径");
+        TextView requested = reading(readings, "来宾最高请求");
+        TextView physical = reading(readings, "Android 显示模式");
+        Action refresh = () -> {
+            PanelView.PerformanceSnapshot state = panel.performanceSnapshot();
+            boolean gpu = DisplayLink.onScreen(panel);
+            long size = gpu ? DisplayLink.frameSize() : panel.bitmapFrameSize();
+            connection.setText(state.connected ? "已连接" : "未连接");
+            connection.setTextColor(state.connected ? MINT : PEACH);
+            picture.setText(size == 0 ? "等待画面" : (size >>> 32) + " × " + (size & 0xffffffffL)
+                    + " px" + (state.connected ? "" : "（缓存）"));
+            path.setText(size == 0 ? "等待画面" : gpu ? "GPU 图层" : "面板传输");
+            requested.setText(state.requestedHz > 0 ? state.requestedHz + " Hz" : "未报告");
+            Display display = currentDisplay.get();
+            Display.Mode mode = display == null ? null : display.getMode();
+            physical.setText(mode == null ? "未知" : mode.getPhysicalWidth() + " × "
+                    + mode.getPhysicalHeight() + " px · " + Math.round(mode.getRefreshRate()) + " Hz");
+        };
+        refresh.run();
+        add(button("重新读取", null, GREEN_SURFACE, MINT, refresh), 12);
     }
 
     private static void restart(final Activity a) {

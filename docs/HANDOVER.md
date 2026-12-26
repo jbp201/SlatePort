@@ -6,14 +6,15 @@
 
 SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iDroid v0.12.0，面向联想 Y900 13（TB522FU，Android 17，2560×3840 物理屏 / density 400）。它使用独立包名 `io.github.jbp201.slateport`、独立启动页与本地测试签名，不刷机、不 Root，应用内运行 macOS 27.2.1（26B131，MacBookAir10,1）用户空间。
 
-## 2. 当前版本与设备状态
+## 2. 源码版本与已发布验证基线
 
-- 当前安装包：`dist/SlatePort-v0.5.1.apk`，versionName `0.5.1`，versionCode `501`，35,147,663 字节。
+- 源码版本为 `0.5.2`（versionCode `502`）。本地构建与真机验证见 [技术记录](NOTES.md#052-会话返回与显示诊断)。
+- 已发布的对照安装包为 `dist/SlatePort-v0.5.1.apk`，versionName `0.5.1`，versionCode `501`，35,147,663 字节。
 - SHA-256：`b3a72b6ed83e115ee1d01f25c22cdbf736b68fe9ab497bb31edf4969960eb54f`。连续两次构建一致。
 - GitHub 预发布：`v0.5.1`，tag 指向提交 `617a36a`，Release id `497619728`。当前正式 Release 仍为 `v0.4.0`。
 - 签名证书与历史版本相同，可直接覆盖升级；`.cache/local.p12` 是本地测试签名密钥，不提交、不外传。
-- Y900 13 已覆盖安装到 v0.5.1/501，保留原有数据；ADB serial 为 `HA2JCVYA`。
-- 最近一次实机状态：v0.5.1 启动 macOS 成功，使用本地 `darwin` 账户登录进入桌面，1920×1280 的 2.0× HiDPI 模式保持；设备停在「系统设置 → Apple 账户」的邮箱/电话输入页，等待输入真实 Apple ID。
+- Y900 13 已从 v0.5.1/501 同签名覆盖安装到 v0.5.2/502，沿用本地 macOS 和原生 4K 设置。
+- v0.5.1 发布验证时，已使用本地账户登录 macOS，确认 1920×1280 的 2.0× HiDPI 模式保持。观察范围包括 Apple 账户登录页。
 
 ## 3. 架构与构建
 
@@ -24,9 +25,9 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 - 两个覆盖库来源：`enoootina/iDroid` 的 Orbit-1.46，提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`（GPL-3.0-or-later）。完整参考树在 `research\orbit-146-source`。
 - 自有 Java 主要在 `app/`：`Plan`、`SlateActivity`、`SlateConsole`、`SlateUpdater`、`SlateFlow`、`SpaceGuard`、`BootAnimation`、`CoastView`、`Catalog`、`ConnectivityTest`、`PenButtons`、`TabletInput`、`MacDefaults`。其余为上游源码经构建脚本改名与适配。
 - 工具链：Python 3.10+、JDK 17、Android SDK Platform 37.0、Build Tools 36.1.0。当前开发机为 Windows，未安装 Android NDK、Go，未本地重编原生库。
-- `tools/test.py`：73 项 JVM 测试，另检查 APK 结构/签名、内嵌 NOTICE、JNI 桥、原生库来源哈希。
+- `tools/test.py` 运行 JVM 测试，核对 APK 结构、内嵌 NOTICE、JNI 桥和原生库来源哈希。`tools/build.py` 调用 `apksigner verify` 验证签名。
 
-## 4. v0.5.1 功能基线
+## 4. v0.5.2 功能基线
 
 ### 启动页与显示
 
@@ -38,8 +39,9 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 
 ### 会话内控制台
 
-- macOS 运行中按 Android 返回键回到 SlatePort 启动页，macOS 留后台；键盘条与启动页均有「控制台」入口。
-- 控制台功能：返回启动页、打开应用设置、性能与资源、检查更新、重启 macOS（确认）、关闭 macOS（确认）。关闭后 `libikernel.so` 进程数归零；重启后重新进入 macOS。
+- 从 macOS 返回启动页时保留来宾和会话界面。启动页与顶部控制栏均可打开控制台。控制栏的「显示桌面」发送 F11，再点一次可恢复窗口。
+- 会话控制台提供「返回启动页」和「显示连接状态」。后者按需读取最近画面、传输路径、来宾最高请求刷新率及 Android 显示模式。
+- 两个入口都提供应用设置、性能与资源、检查更新、重启和关闭。确认关闭会直接结束来宾进程，未保存的工作可能丢失。
 - 性能与资源：Android 总内存/可用/低内存阈值（动态共享，无固定上限）；刷新率自动/60/30；GPU 驱动自动/Turnip/PanVK/系统；性能浮层；`ikernel.args` 中的 `--p-cores WindowServer,WindowManager,Finder`、`--home-cores`（重启生效）。
 - 空间预算 16–1024 GiB、4 GiB 步进；预算为安装/导入前检查，不是运行时硬上限。
 
@@ -81,6 +83,7 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 | v0.4.9 | 预发布 | 深色弹窗按钮可见可点、去掉长摘要行、修正 v0.4.7 残留清理；实机真机 OTA 完整通过 |
 | v0.5.0 | 内部候选 | 按钮 `WRAP_CONTENT`/margin/断行策略、旧安装包清理；未公开 |
 | v0.5.1 | 预发布（最新） | 大字体自适应、弹窗只留更新内容、旧包清理实机验证、真机 OTA 通过 |
+| v0.5.2 | 源码版本 | 快捷显示桌面、会话界面复用、浮层跳过重复文本更新、控制台过渡、显示连接诊断 |
 
 详细测试数据与截图证据索引见 [docs/NOTES.md](docs/NOTES.md)。截图位于工作区 `research\`，不属于仓库。
 
@@ -98,6 +101,7 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 
 - [README.md](../README.md)：用户向简介、构建方式。
 - [docs/NOTES.md](NOTES.md)：版本技术记录、哈希、真机验证。
+- [docs/Y900-CHECKLIST.md](Y900-CHECKLIST.md)：同签名覆盖和真机回归步骤。
 - [docs/releases/](releases/)：各公开版本发布说明。
 - [docs/research/2026-12-25-iauth-and-reims-go.md](research/2026-12-25-iauth-and-reims-go.md)：iauth 与 Reims-Go 调研。
 - [docs/research/2026-12-26-account-store-gaps.md](research/2026-12-26-account-store-gaps.md)：Orbit-1.46 账户与商店兼容缺口分析。

@@ -7,7 +7,7 @@ SlatePort 是面向联想拯救者 Y900 13 的 Android 本地 macOS 环境，基
 
 - Android 包名：`io.github.jbp201.slateport`；启动页：`SlateActivity`；macOS 会话入口为上游 `MainActivity`。
 - 目标环境：macOS 27.2.1（26B131），MacBookAir10,1；ARM64 Android 上由 `ikernel` 替代 XNU 运行 macOS 用户空间。
-- 当前版本：`0.5.1`（versionCode `501`）。APK SHA-256：`b3a72b6ed83e115ee1d01f25c22cdbf736b68fe9ab497bb31edf4969960eb54f`。
+- 当前源码版本为 `0.5.2`（versionCode `502`）。已公开的预发布版本为 `0.5.1`（versionCode `501`）。
 - 稳定版从官方 iDroid v0.12.0 复用大部分运行库与资源；`libikernel.so`、`libfwprep.so` 来自下游
   `enoootina/iDroid` 的 Orbit-1.46（提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`，GPL-3.0-or-later）。
   这两个库提供 macOS 软件钥匙串、按需 Apple 账户/商店服务、iCloud Drive 代理等兼容能力，其余运行库仍来自官方 v0.12.0。
@@ -54,7 +54,7 @@ python tools/test.py E:\ai\21\research\catalog.xml
   下载重试/续传、旧任务清理、旧安装包清理、Apple 账户实验指引、4K HiDPI 引导。
 - 最新正式 Release：`v0.4.0`。
 - `v0.4.7` 因更新弹窗按钮高度缺陷已撤回，未保留 Release/tag；`v0.4.8`、`v0.5.0` 是内部真机验证版本，未公开。
-- Y900 13 已覆盖安装到 `v0.5.1/501` 并保留数据；自动更新从发现版本、下载、SHA-256 校验、系统安装器到覆盖升级已实测通过。
+- Y900 13 已通过 ADB 同签名覆盖安装到 `v0.5.2/502`。最近一次自动更新全流程验证为 v0.5.0 → v0.5.1。
 - macOS 内 App Store 可加载首页推荐；Apple 账户可进入密码输入步骤。真实 Apple ID 登录完成、重启后会话保持、
   iCloud 同步、购买及下载安装尚未验证。当前环境没有 Secure Enclave 等价硬件隔离。
 
@@ -65,3 +65,4 @@ python tools/test.py E:\ai\21\research\catalog.xml
 - `research\orbit-146-source`：下游 Orbit-1.46 完整源码（`ef1b39e5`），用于核对两个覆盖库的行为与诊断脚本。
 - [docs/NOTES.md](docs/NOTES.md)：各版本技术变更、构建哈希与真机验证记录。
 - [docs/HANDOVER.md](docs/HANDOVER.md)：当前项目状态、已知问题与后续技术验证点。
+- [docs/Y900-CHECKLIST.md](docs/Y900-CHECKLIST.md)：Y900 同签名覆盖、会话、界面和性能回归步骤。

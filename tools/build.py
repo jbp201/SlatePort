@@ -23,7 +23,7 @@ PKG = "io.github.jbp201.slateport"
 UP = "dev.idroid.panel"
 REPO = "jbp201/SlatePort"
 NAME = "SlatePort"
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 SOURCE = ("https://codeload.github.com/tiann/iDroid/zip/refs/tags/v0.12.0",
           "9f4b21985832d8ea44065e81b6a8bdf0f22d4a7326b324c16b639eef2bfccc2f")
 ENGINE = ("https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk",
@@ -317,9 +317,20 @@ def overlay(source, *, beta=False):
         if f.name == "MainActivity.java":
             s = sub(s,
                     "        if (mac || !panel.showsIos()) {\n            moveTaskToBack(true);\n        } else {\n            panel.home();\n        }",
-                    "        if (mac) {\n            startActivity(new android.content.Intent(this, SlateActivity.class)\n"
-                    "                    .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));\n"
+                    "        if (mac) {\n            returnToLauncher();\n"
                     "        } else if (!panel.showsIos()) {\n            moveTaskToBack(true);\n        } else {\n            panel.home();\n        }")
+            s = sub(s, "    private void syncPerformanceOverlay(boolean inPip) {",
+                    """    void returnToLauncher() {
+        if (macControls.isBarOpen()) macControls.closeBar();
+        startActivity(new android.content.Intent(this, SlateActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    void showDisplayStatus(SlateConsole console) {
+        console.showDisplayStatus(panel, this::currentDisplay);
+    }
+
+    private void syncPerformanceOverlay(boolean inPip) {""")
             s = sub(s, "        resumed = true;\n        refreshPowerState();",
                     """        resumed = true;
         if (mac && Kernel.hasFirmware(this)) {
@@ -355,8 +366,22 @@ def overlay(source, *, beta=False):
                     '        bar.addView(keyChip("控制台", v -> {\n'
                     '            if (getContext() instanceof android.app.Activity)\n'
                     '                SlateConsole.show((android.app.Activity) getContext());\n'
-                    '        }));')
+                    '        }));\n'
+                    '        TextView desktop = keyChip("显示桌面", v -> {\n'
+                    '            releaseLatchedModifiers();\n'
+                    '            tapHid(MacKeyMap.androidKeyCodeToHid(android.view.KeyEvent.KEYCODE_F11), false);\n'
+                    '        });\n'
+                    '        desktop.setTooltipText("移开或恢复窗口（F11）");\n'
+                    '        bar.addView(desktop);')
         if f.name == "PanelView.java":
+            s = sub(s, "    PerformanceSnapshot performanceSnapshot() {",
+                    """    long bitmapFrameSize() {
+        synchronized (lock) {
+            return frame == null ? 0 : ((long) frame.getWidth() << 32) | frame.getHeight();
+        }
+    }
+
+    PerformanceSnapshot performanceSnapshot() {""")
             s = sub(s, "    private static boolean isStylus(MotionEvent e, int pointerIndex) {",
                     """    private boolean slatePenDown;
 
@@ -388,6 +413,18 @@ def overlay(source, *, beta=False):
                 anchor = f"    public boolean {method}(MotionEvent e) {{"
                 s = sub(s, anchor, anchor + "\n        if (handleMacPen(e)) return true;")
             s = sub(s, "    void cancelTouches() {", "    void cancelTouches() {\n        slatePenDown = false;")
+        if f.name == "PerformanceOverlay.java":
+            s = sub(s, '        setText(first + "\\n" + secondLine(state));',
+                    '        renderText(first + "\\n" + secondLine(state));')
+            s = sub(s, '        setText(formatFirstLine(s, modeHz()) + "\\n" + secondLine(state));',
+                    '        renderText(formatFirstLine(s, modeHz()) + "\\n" + secondLine(state));')
+            s = sub(s, "    private static String secondLine(PanelView.PerformanceSnapshot state) {",
+                    """    private void renderText(String text) {
+        // Even identical TextView.setText calls schedule an Android redraw.
+        if (!android.text.TextUtils.equals(getText(), text)) setText(text);
+    }
+
+    private static String secondLine(PanelView.PerformanceSnapshot state) {""")
         if f.suffix == ".java" and f.name in ("SetupActivity.java", "MainActivity.java"):
             s = s.replace("UpdateCheck.onLaunch(this);", "// Check updates explicitly in Settings.")
         f.write_text(s, "utf-8")
@@ -441,7 +478,7 @@ def build():
         Path(d).mkdir()
     run(exe("aapt2"), "compile", "--dir", "app/res", "-o", "resources.zip")
     run(exe("aapt2"), "link", "-o", "app.apk", "-I", jar, "--manifest", "app/AndroidManifest.xml",
-        "--java", "gen", "--version-code", "501", "--version-name", VERSION, "resources.zip")
+        "--java", "gen", "--version-code", "502", "--version-name", VERSION, "resources.zip")
     def compile_java(dirs, out, cp):
         paths = sorted(f.as_posix() for folder in dirs for f in Path(folder).rglob("*.java"))
         Path("sources.txt").write_text("\n".join(paths), "utf-8")

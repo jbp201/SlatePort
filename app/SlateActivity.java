@@ -282,9 +282,19 @@ public final class SlateActivity extends Activity {
                 +" 内存   ·   "+(wide?"平板布局":"紧凑布局"),13,MUTED,false),18);
         add(all,label("本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。",13,MUTED,false),7);
         setContentView(sc);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::leaveLauncher);
+        }
         if (b==null && SlateFlow.unmetered(this)) checkVersion();
         if (b==null) SlateUpdater.onLaunch(this);
     }
+    @Override public void onBackPressed() { leaveLauncher(); }
+
+    private void leaveLauncher() {
+        moveTaskToBack(true);
+    }
+
     private View actions;
     @Override protected void onResume() {
         super.onResume();
@@ -382,6 +392,7 @@ public final class SlateActivity extends Activity {
     private boolean checkingPanel;
     private void openMain(boolean setup, boolean automatic) {
         Intent i=new Intent(this,setup?SetupActivity.class:MainActivity.class);
+        if (!setup) i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         if (automatic) i.putExtra(SlateFlow.AUTO,true).putExtra(SlateFlow.BOOT,true);
         startActivity(i);
     }
