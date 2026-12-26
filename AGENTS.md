@@ -8,8 +8,8 @@ SlatePort 是面向联想拯救者 Y900 13 的 Android 本地 macOS 环境，基
 - Android 包名：`io.github.jbp201.slateport`；启动页：`SlateActivity`；macOS 会话入口为上游 `MainActivity`。
 - 目标环境：默认 macOS 27.2.1（26B131，已验证且保留原系统），另提供可选 macOS 27.3.1（26C91）独立准备路径
   （当前状态见 `docs/NOTES.md`）；MacBookAir10,1；ARM64 Android 上由 `ikernel` 替代 XNU 运行 macOS 用户空间。
-- 当前源码版本为 `0.9.0`（versionCode `900`），单一应用内保留 27.2.1 与 27.3.1 的独立数据目录。
-  `0.8.0` 与 `0.9.0` 均未在 Y900 安装，最近一次已验证安装和登录仍为 `0.6.0/600`；最新公开预发布仍为 `0.5.1`，最新正式 Release 为 `0.4.0`。
+- 当前源码版本为 `0.10.0`（versionCode `1000`），单一应用内保留 27.2.1 与 27.3.1 的独立数据目录。
+  `0.8.0` 至 `0.10.0` 均未在 Y900 安装，最近一次已验证安装和登录仍为 `0.6.0/600`；最新公开预发布仍为 `0.5.1`，最新正式 Release 为 `0.4.0`。
 - 稳定版从官方 iDroid v0.12.0 复用大部分运行库与资源。自 0.6.0 起，`libikernel.so`、`libfwprep.so`
   不再复用预构建快照，而是由 `tools/native_runtime.py` 从固定提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`
   的 `enoootina/iDroid` Orbit-1.46 源码（SHA-256 校验，GPL-3.0-or-later）加三份补丁在本机编译：
@@ -40,7 +40,7 @@ python tools/test.py
   管理同一应用内双系统目录（26C91 为 `files/mac-26C91`）、显式选择与切换限制。稳定版产物为单一 APK，
   同时包含默认 26B131 与可选 26C91，不生成另包。
 - 源码变换集中在 `tools/build.py` 的 `sub()` 精确锚点替换；上游文件变化导致锚点不唯一时应修正补丁，不做模糊匹配。
-- `tools/test.py` 运行纯 JVM 策略用例，并在 `dist/SlatePort-v<版本>.apk` 存在时检查 APK 结构、内嵌许可证、JNI 桥、
+- `tools/test.py` 运行 profile/recovery 合成用例和纯 JVM 策略用例，并在 `dist/SlatePort-v<版本>.apk` 存在时检查 APK 结构、内嵌许可证、JNI 桥、
   原生库来源与 26C91 标记；可在命令后附加本地 Apple 公开目录 XML 路径（如 `python tools/test.py catalog.xml`）
   额外解析并打印目录版本。
 - 可选本地 beta 基线由环境变量 `SLATEPORT_BETA_DIR` 指定，输入与校验常量在 `tools/build.py`；
@@ -53,6 +53,7 @@ python tools/test.py
 - `app/Plan.java`：空间预算、分辨率、版本比较等纯策略；`tests/PlanTest.java` 覆盖这些逻辑。
 - `app/SlateActivity.java`：启动页、系统版本入口与独立系统提示、桌面分辨率选项、HiDPI 提示、使用说明、空间预算交互。
 - `app/MacTarget.java`：管理 26B131/26C91 档案、同一应用内的独立目录与显式选择/切换限制，不停止正在运行的 macOS。
+- `app/MacFirmwareRecovery.java`：仅为显式继续中的 26C91 组件核对尺寸/CRC，定向移除已确认损坏的普通文件，保留其它组件和原下载断点。
 - `app/SlateConsole.java`：会话内控制台与「性能与资源」面板。
 - `app/SlateUpdater.java`：GitHub Releases 检查、更新弹窗、下载/重试/续传、SHA-256 校验与系统安装器调用。
 - `app/CoastView.java`、`BootAnimation.java`、`SlateFlow.java`、`SpaceGuard.java`、`SlatePort` 其他 `app/*.java`：
@@ -77,7 +78,7 @@ python tools/test.py
 - 最新预发布：`v0.5.1`（versionCode 501），tag 指向提交 `617a36a`；包含深色更新弹窗、按钮大字体自适应、
   下载重试/续传、旧任务清理、旧安装包清理、Apple 账户实验指引、4K HiDPI 引导。
 - 最新正式 Release：`v0.4.0`。
-- 当前源码版本为 `0.9.0`（versionCode 900），尚未发布公开 Release。
+- 当前源码版本为 `0.10.0`（versionCode 1000），尚未发布公开 Release。
 - `v0.4.7` 因更新弹窗按钮高度缺陷已撤回，未保留 Release/tag；`v0.4.8`、`v0.5.0` 是内部真机验证版本，未公开。
 - Y900 13 已通过 ADB 同签名保留数据覆盖安装到 `v0.6.0/600`，原有 macOS 27.2.1（26B131）4K 桌面完成登录验证
   且原系统保留；此前已验证覆盖到 `v0.5.2/502`，最近一次自动更新全流程验证为 v0.5.0 → v0.5.1。
