@@ -26,7 +26,7 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
  	fl.Parse(args)
  	if *firmware == "" || *root == "" || *ikernel == "" {
  		usage()
-@@ -188,6 +199,61 @@
+@@ -188,6 +199,64 @@
  	fw, ok := firmwares[*device]
  	if !ok {
  		return fmt.Errorf("no firmware known for %s", *device)
@@ -43,6 +43,9 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 +		}
 +		if fi, err := os.Lstat(home); err != nil || !fi.IsDir() {
 +			return fmt.Errorf("26C91 requires a private directory: %s", home)
++		}
++		if !hasMacCachePatchProfile(*macBuild) {
++			return fmt.Errorf("当前运行库缺少 macOS 构建 %s 的已验证共享缓存配置，无法安装。请保留已下载的组件，切回原系统 26B131。", *macBuild)
 +		}
 +		// Local IPSW scratch files may already have the empty directory made by
 +		// FirmwareDownload. Never accept stale members or a redirected path.
@@ -88,7 +91,7 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
  	}
  	img := func(name string) string { return filepath.Join(*firmware, name) }
  	open := func(name string) (*image, error) { return openImage(img(name)) }
-@@ -223,8 +289,10 @@
+@@ -223,8 +292,10 @@
  			return err
  		}
  	}
@@ -101,7 +104,7 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
  	}
  
  	// CI and the app's fwprep.log both capture stderr. Keep the progress
-@@ -261,6 +329,16 @@
+@@ -261,6 +332,16 @@
  	im.Close()
  	if err != nil {
  		return fmt.Errorf("system volume: %w", err)
@@ -118,7 +121,7 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
  	}
  
  	// The OS cryptex, where the System volume's System/Cryptexes/OS points, and the shared
-@@ -332,8 +410,14 @@
+@@ -332,8 +413,14 @@
  	}
  
  	step("cache")
@@ -138,7 +141,7 @@ diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
 diff --git a/tools/fwprep/cache.go b/tools/fwprep/cache.go
 --- a/tools/fwprep/cache.go
 +++ b/tools/fwprep/cache.go
-@@ -850,6 +850,29 @@
+@@ -850,6 +850,39 @@
  	"c208f2eb29b03d9eba5645fd90e37b16": macCodePatches,
  }
  
@@ -165,10 +168,20 @@ diff --git a/tools/fwprep/cache.go b/tools/fwprep/cache.go
 +	return true
 +}
 +
++// Reject unsupported builds before staging. The actual cache UUID is checked again after extraction.
++func hasMacCachePatchProfile(build string) bool {
++	for uuid := range macCacheUUIDsByBuild[build] {
++		if macCachePatchProfile(build, uuid) {
++			return true
++		}
++	}
++	return false
++}
++
  // Caches whose own patches are CPU-only GPU disables that ikernel restores when a GPU is
  // present (via idroid-restore / idroid-restore-apps).
  var restoreForGPUByCache = map[string]bool{
-@@ -1390,6 +1405,33 @@
+@@ -1390,6 +1423,33 @@
  	return fn(b)
  }
  
@@ -205,13 +218,13 @@ diff --git a/tools/fwprep/cache.go b/tools/fwprep/cache.go
 diff --git a/tools/fwprep/cache_test.go b/tools/fwprep/cache_test.go
 --- a/tools/fwprep/cache_test.go
 +++ b/tools/fwprep/cache_test.go
-@@ -899,6 +899,48 @@
+@@ -899,6 +899,85 @@
  	}
  }
  
 +func TestMacCachePatchProfileRequiresBuildAndUUID(t *testing.T) {
 +	const macUUID = "c208f2eb29b03d9eba5645fd90e37b16"
-+	if !macCachePatchProfile("26B131", macUUID) {
++	if !hasMacCachePatchProfile("26B131") || !macCachePatchProfile("26B131", macUUID) {
 +		t.Fatal("the existing 26B131 Mac profile was lost")
 +	}
 +	for _, tc := range []struct{ build, uuid string }{
@@ -249,6 +262,43 @@ diff --git a/tools/fwprep/cache_test.go b/tools/fwprep/cache_test.go
 +	if !bytes.Equal(got, b) {
 +		t.Fatal("unsupported cache was modified")
 +	}
++	t.Run("install", func(t *testing.T) {
++		files := t.TempDir()
++		home := filepath.Join(files, "mac-26C91")
++		firmware, root := filepath.Join(home, "firmware"), filepath.Join(home, "root.new")
++		if err := os.Mkdir(home, 0o700); err != nil {
++			t.Fatal(err)
++		}
++		preserve := func(path string) {
++			t.Helper()
++			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
++				t.Fatal(err)
++			}
++			if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
++				t.Fatal(err)
++			}
++			t.Cleanup(func() {
++				if got, err := os.ReadFile(path); err != nil || string(got) != path {
++					t.Errorf("install changed %s: %q, %v", path, got, err)
++				}
++			})
++		}
++		preserve(filepath.Join(files, "mac", "root", "state"))
++		args := []string{"-device", macDevice, "-mac-build", "26C91", "-firmware", firmware, "-root", root, "-ikernel", "unused"}
++		reject := func(args []string) {
++			t.Helper()
++			if err := install(args); err == nil || !strings.Contains(err.Error(), "26C91 的已验证共享缓存配置") {
++				t.Fatalf("expected unsupported build before staging, got %v", err)
++			}
++		}
++		reject(append(args, "-local-ipsw"))
++		if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
++			t.Fatalf("unexpected staging contents: %v, %v", entries, err)
++		}
++		preserve(filepath.Join(firmware, mac26C91.deviceTree))
++		preserve(filepath.Join(root, "partial"))
++		reject(args)
++	})
 +}
 +
  func TestPhoneAndPadDisplayPatches(t *testing.T) {

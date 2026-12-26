@@ -161,6 +161,22 @@ def install(s, sub):
                         throw new IOException("请先清理未完成的 26C91 本地安装");
                 }
 """ + anchor)
+    # fwprep can report a 26C91 preflight error and exit before opening its socket.
+    s = sub(s, "            if (fd != null && !stopped) sendFirmwareFd(socketPath, fd);", """\
+            IOException handoff = null;
+            if (fd != null && !stopped) {
+                try {
+                    sendFirmwareFd(socketPath, fd);
+                } catch (IOException e) {
+                    if (device != Device.MAC_LATEST || process.isAlive()) throw e;
+                    handoff = e;
+                }
+            }""")
+    anchor = '            if (exit != 0 || !finished) throw new IOException(lastError != null ? lastError : "fwprep exited with " + exit);'
+    s = sub(s, anchor, """\
+            if (handoff != null && (lastError == null || lastError.trim().isEmpty() || (exit == 0 && finished)))
+                throw handoff;
+""" + anchor)
     s = sub(s, """\
             if (root.exists() && !deleteTree(root)) throw new IOException("cannot remove the old " + root);
             if (!staging.renameTo(root)) throw new IOException("cannot rename " + staging);""",
