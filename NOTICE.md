@@ -1,4 +1,4 @@
-# SlatePort 0.10.0
+# SlatePort 0.11.0
 
 Independent Android derivative based on [tiann/iDroid v0.12.0](https://github.com/tiann/iDroid/tree/84de598348e94b9dc246fa59b4b42888b4da8d51), GPL-3.0-or-later, with its trademark reservation. See LICENSE and docs/UPSTREAM-TRADEMARKS.md. Upstream copyrights and dependency terms remain with their respective authors.
 
@@ -7,6 +7,7 @@ Changes on 2026-12-25 and 2026-12-26 include an independent Android identity, ic
 Version 0.9.0 (versionCode 900) adds per-build macOS display settings, separate saved custom profiles and display information based on the effective boot panel specification. It is a local source candidate with no public release and no Y900 installation.
 
 Version 0.10.0 (versionCode 1000) adds read-only guest-preparation diagnostics and targeted recovery of a confirmed corrupt macOS 27.3.1 (26C91) firmware member during an explicit continue action. It keeps the other checked components and download checkpoints, rejects non-regular component paths, and leaves the default 27.2.1 (26B131) path and unknown shared-cache installation refusal unchanged. This local source candidate has no public release or Y900 validation; macOS 26C91 remains unsupported for boot.
+Version 0.11.0 (versionCode 1100) avoids accumulating duplicate update-download polling callbacks across Activity pause/resume cycles and routes the keepalive notification to an existing MainActivity after removing launcher activities above it. It preserves the cold-start route and existing version-switch semantics. This local source candidate has no public release and is awaiting serial Y900 validation; no device result is claimed.
 
 Corresponding sources and build scripts for the unchanged libraries and assets are in the [same upstream release source tree](https://github.com/tiann/iDroid/archive/refs/tags/v0.12.0.zip), including scripts/build-apk.sh, gpu/README.md, the dependency pins and .github/workflows/apk.yml. SlatePort source and build scripts are at https://github.com/jbp201/SlatePort . Anyone redistributing binaries must keep source available under the applicable license.
 

@@ -18,8 +18,6 @@ with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
                     "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
                     "app/MacFirmwareRecovery.java", "app/PerformancePollCadence.java",
-                    "app/MacDisplayProfile.java", "tests/PlanTest.java",
-                    "app/MacFirmwareRecovery.java", "app/PerformancePollCadence.java",
                     "app/MacDisplayProfile.java", "app/PollGate.java", "tests/PlanTest.java",
                     "tests/PerformancePollCadenceTest.java", "tests/MacDisplayProfileTest.java"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",

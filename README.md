@@ -2,7 +2,7 @@
 
 面向联想拯救者 Y900 13 的 Android 本地 macOS 实验环境。基于 [iDroid v0.12.0](https://github.com/tiann/iDroid/tree/v0.12.0) 独立开发，使用不同的包名、界面、启动图和签名，可与上游版本共存。
 
-**当前源码版本为 0.10.0（versionCode 1000），尚未发布 GitHub Release。** Y900 上已确证的安装与登录记录来自 0.6.0，0.8.0 至 0.10.0 均未在设备安装。最新公开预发布为 [v0.5.1](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，最新正式版为 [v0.4.0](https://github.com/jbp201/SlatePort/releases/tag/v0.4.0)。
+**当前源码版本为 0.11.0（versionCode 1100），尚未发布 GitHub Release，正按版本顺序串行安排实机验证。** Y900 上已确证的安装与登录记录来自 0.6.0，0.8.0 至 0.11.0 均未在设备安装。最新公开预发布为 [v0.5.1](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，最新正式版为 [v0.4.0](https://github.com/jbp201/SlatePort/releases/tag/v0.4.0)。
 
 **默认系统为 macOS 27.2.1（26B131）。macOS 27.3.1（26C91）暂无法启动。** Y900 已下载、校验并解包约 13.72 GB 的四个组件。安装在共享缓存匹配阶段停止，组件和暂存目录仍保留。当前运行库会拒绝未匹配的缓存配置。已验证在同一应用内切回 27.2.1 并重新登录。详见[真机记录](docs/NOTES.md)和 [26C91 适配说明](docs/research/2026-12-26-macos-26C91.md)。
 
@@ -11,6 +11,8 @@
 **0.9.0 桌面显示配置**。启动页和 macOS Settings 共用按来宾系统隔离的分辨率配置，自适应档保留温度和电量语义，支持十档宽度以及每个系统独立的自定义保存和恢复。当前桌面值与计入桌面设置和 `ikernel.args` 覆盖的下次启动值分开显示，重启仍需用户明确选择。
 
 **0.10.0 来宾准备诊断**。离线只读核对系统产品版本、应用来宾身份、缓存头标识和准备状态，Darwin 接口值不从产品构建号推断。用户明确继续准备时，仅替换经尺寸或 CRC 确认损坏的 26C91 组件，并沿用其余组件和原下载断点；不安全文件类型会报告组件信息并保留现场。该恢复不改变默认 26B131，也不增加 26C91 运行时兼容声明。
+
+**0.11.0 运行恢复**。暂停启动页时撤销待执行的更新轮询回调，恢复时重新检查已保存任务，避免多次前后台往返后重复轮询。保活通知清理会话上方的启动页并复用已有会话，冷启动入口保持不变。
 
 **0.8.0 桌面显示界面基线**。启动页可内联切换自适应与 3840 px，完整列表和重启确认使用可滚动的深色面板。0.8.0 与 0.9.0 均未在 Y900 安装。见[布局验证与真机待测项](docs/LAUNCHER-DISPLAY-CHECKS.md)。
 
@@ -82,7 +84,7 @@
 
 ## 开始使用
 
-1. 在 ARM64 Android 设备上全新安装请使用已公开的 [v0.5.1 预发布 APK](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，也可按下方说明本地构建尚未公开发布的 0.10.0 源码。打开应用，拖动空间预算滑块，默认 96 GiB。建议留出至少 70 GiB 的实际可用空间。升级前保存文档，使用相同签名直接覆盖安装，请勿卸载原版本。
+1. 在 ARM64 Android 设备上全新安装请使用已公开的 [v0.5.1 预发布 APK](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，也可按下方说明本地构建尚未公开发布的 0.11.0 源码。打开应用，拖动空间预算滑块，默认 96 GiB。建议留出至少 70 GiB 的实际可用空间。升级前保存文档，使用相同签名直接覆盖安装，请勿卸载原版本。
 2. 选择「检查设备并安装」。确认有使用相关软件的权利后，按照向导核对 CPU、GPU、空间和子进程限制。应用不会自动更改开发者设置。
 3. 原系统向导可勾选自动下载，26C91 需在启动页手动确认单独准备；向导通过后只从 Apple 请求所选系统所需组件（26B131 约 13.7 GB，26C91 约 13.72 GB）。安装阶段按上游估算需约 65 GB 可用空间，另留 8 GiB 给 Android；下载需在开始时连接非计费 Wi-Fi，中途切换网络可能产生流量费用。保持供电并留在前台。若已经安装好，直接点「启动 macOS」。
 4. 首次进入登录窗口使用本地账户 `darwin`，初始密码同名，请立即修改。Apple 账户和 App Store 兼容仍在实验中，本环境没有硬件隔离，重要凭据请自行决定是否输入。应用数据、下载和本地文件都会随应用卸载而删除，另存的公共文件除外。
@@ -113,7 +115,7 @@ python tools/test.py
 
 `tools/test.py` 运行来宾 profile、组件恢复和变换接线合成用例，以及策略、性能采样和显示 profile 的 JVM 用例；产物存在时再检查 APK 结构、内嵌许可证、JNI 桥与原生库来源。可在命令后附加一个本地 Apple 公开目录 XML 路径（如 `python tools/test.py catalog.xml`）额外解析并打印 MacBookAir10,1 的目录版本。
 
-构建器下载经 SHA-256 校验的 iDroid v0.12.0 源码和官方 APK；稳定版另由 `tools/native_runtime.py` 下载并校验固定提交 `ef1b39e5a4d042cd524f1823180c2587aef50417` 的 Orbit-1.46 源码（SHA-256 校验，GPL-3.0-or-later），应用 `tools/patches/mac-apfs.patch`（参考 tiann/iDroid PR #4385 的 APFS 拓扑修复）、`tools/patches/mac-version.patch`（macOS 版本/构建号识别与首次登录偏好，不切换默认 27.2.1/26B131 目标）和 `tools/patches/mac-26C91-install.patch`（fwprep 的 26C91 独立暂存安装选择，默认 Mac 固件与设备身份不变），再在 `.cache/slate-native` 缓存下用 NDK、Go、CMake 和 Ninja 编译 `libikernel.so`、`libfwprep.so`。随后 `tools/build.py` 在 `build/` 按精确锚点变换上游源码、通过 `tools/macos_target.py` 绑定可选 26C91 目标、执行 `tools/shortcuts.py` 注入并叠加 `app/`（含 `MacTarget.java` 与 `MacFirmwareRecovery.java`），用 `aapt2`、`javac`、D8、`zipalign`、`apksigner` 打包；其余运行库与支持资源保持官方 v0.12.0。不会运行下载的 APK，应用本体不包含 macOS。产物为单一 `dist/SlatePort-v0.10.0.apk`，同时包含默认 26B131 与可选 26C91，不生成另包。本地构建使用 `.cache/local.p12` 签名密钥，请勿提交、外传或删除；所有公开版本使用同一签名，升级时请勿卸载原版本，跨签名不能直接覆盖安装。可选本地 beta 基线由 `SLATEPORT_BETA_DIR` 指定，默认稳定构建不启用；beta 路径不提供 26C91 独立系统入口，且未在 Y900 实机验证。
+构建器下载经 SHA-256 校验的 iDroid v0.12.0 源码和官方 APK；稳定版另由 `tools/native_runtime.py` 下载并校验固定提交 `ef1b39e5a4d042cd524f1823180c2587aef50417` 的 Orbit-1.46 源码（SHA-256 校验，GPL-3.0-or-later），应用 `tools/patches/mac-apfs.patch`（参考 tiann/iDroid PR #4385 的 APFS 拓扑修复）、`tools/patches/mac-version.patch`（macOS 版本/构建号识别与首次登录偏好，不切换默认 27.2.1/26B131 目标）和 `tools/patches/mac-26C91-install.patch`（fwprep 的 26C91 独立暂存安装选择，默认 Mac 固件与设备身份不变），再在 `.cache/slate-native` 缓存下用 NDK、Go、CMake 和 Ninja 编译 `libikernel.so`、`libfwprep.so`。随后 `tools/build.py` 在 `build/` 按精确锚点变换上游源码、通过 `tools/macos_target.py` 绑定可选 26C91 目标、执行 `tools/shortcuts.py` 注入并叠加 `app/`（含 `MacTarget.java` 与 `MacFirmwareRecovery.java`），用 `aapt2`、`javac`、D8、`zipalign`、`apksigner` 打包；其余运行库与支持资源保持官方 v0.12.0。不会运行下载的 APK，应用本体不包含 macOS。产物为单一 `dist/SlatePort-v0.11.0.apk`，同时包含默认 26B131 与可选 26C91，不生成另包。本地构建使用 `.cache/local.p12` 签名密钥，请勿提交、外传或删除；所有公开版本使用同一签名，升级时请勿卸载原版本，跨签名不能直接覆盖安装。可选本地 beta 基线由 `SLATEPORT_BETA_DIR` 指定，默认稳定构建不启用；beta 路径不提供 26C91 独立系统入口，且未在 Y900 实机验证。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 
