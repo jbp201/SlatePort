@@ -1,14 +1,23 @@
 # SlatePort 项目现状与验证基线
 
-更新时间：2026-12-26。本文只记录项目事实、技术状态、已知问题和待验证项。
+更新时间：2026-12-26。本文只记录项目事实、技术状态、已知问题和待验证项。当前唯一应用与源码版本为 0.6.0（versionCode 600，同包名同签名），0.6.0 暂未公开 Release；Y900 已在原有 macOS 27.2.1（26B131）4K 桌面完成同签名保留数据覆盖安装与登录验证。默认目标为 27.2.1（26B131）；27.3.1（26C91）可在同一应用内显式选择并单独准备，安装、首次登录和桌面启动未验证，以 [docs/NOTES.md](NOTES.md) 实测为准。
 
 ## 1. 一句话定位
 
-SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iDroid v0.12.0，面向联想 Y900 13（TB522FU，Android 17，2560×3840 物理屏 / density 400）。它使用独立包名 `io.github.jbp201.slateport`、独立启动页与本地测试签名，不刷机、不 Root，应用内运行 macOS 27.2.1（26B131，MacBookAir10,1）用户空间。
+SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iDroid v0.12.0，面向联想 Y900 13（TB522FU，Android 17，2560×3840 物理屏 / density 400）。它使用独立包名 `io.github.jbp201.slateport`、独立启动页与本地测试签名，不刷机、不 Root，应用内默认运行 macOS 27.2.1（26B131，MacBookAir10,1）用户空间，并可在同一应用内单独准备 macOS 27.3.1（26C91，安装、登录和桌面启动未验证）。
 
 ## 2. 源码版本与已发布验证基线
 
-- 源码版本为 `0.5.2`（versionCode `502`）。本地构建与真机验证见 [技术记录](NOTES.md#052-会话返回与显示诊断)。
+### 0.6.0 当前源码版本（单一应用已验证，暂未公开 Release）
+
+- 当前唯一应用与源码版本为 `0.6.0`（versionCode `600`），27.2.1 与 27.3.1 共用同一包名、签名和版本；Y900 已完成同签名保留数据覆盖安装，并在原有 macOS 27.2.1（26B131）4K 桌面登录验证且原系统保留；暂未公开 Release，磁盘服务采样等实测数据见 `NOTES.md`。
+- 公开版本状态保持不变：最新预发布仍为 `v0.5.1`（versionCode `501`），最新正式 Release 仍为 `v0.4.0`；此前已验证基线为 `v0.5.2/502`。
+- 默认目标 macOS 27.2.1（26B131）已验证可启动；启动页「系统版本」在稳定版可显式选择「独立系统 · macOS 27.3.1」（26C91），或用「返回原系统 · macOS 27.2.1」切回，点击后打开「选择 macOS 系统」。「检查目录」只查询 Apple 目录；「查看原版 IPSW」/整包下载只保存完整恢复镜像，不触发安装、升级或切换系统。
+- 26C91 与 26B131 在同一应用内各有独立目录（26C91 为 `files/mac-26C91`）并共用应用空间预算；在线单独准备按需下载约 13.72 GB 组件。切换不覆盖原系统、不开始下载；运行 macOS 时须先保存工作并从控制台关闭，存在下载、安装或应用解包任务时须先暂停或等待完成。26C91 的安装、首次登录和桌面启动尚未验证，以 `docs/NOTES.md` 实测为准。
+
+### 0.5.2/0.5.1 历史基线（适用于 0.5.2 及更早版本）
+
+- 旧源码版本为 `0.5.2`（versionCode `502`）。本地构建与真机验证见 [技术记录](NOTES.md#052-会话返回与显示诊断)。
 - 已发布的对照安装包为 `dist/SlatePort-v0.5.1.apk`，versionName `0.5.1`，versionCode `501`，35,147,663 字节。
 - SHA-256：`b3a72b6ed83e115ee1d01f25c22cdbf736b68fe9ab497bb31edf4969960eb54f`。连续两次构建一致。
 - GitHub 预发布：`v0.5.1`，tag 指向提交 `617a36a`，Release id `497619728`。当前正式 Release 仍为 `v0.4.0`。
@@ -18,16 +27,16 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 
 ## 3. 架构与构建
 
-- `tools/build.py`：校验并读取固定来源的官方 v0.12.0 源码、官方 APK，以及账户兼容引擎快照
-  `SlatePort-engine-orbit-1.46.apk`（SHA-256 `05117069054d5c01a1c43fea29234c23d5b363111b8919cb93fb891645d21c17`）。
-  在 `build/` 下解包、改包名/资源/Java、编译 DEX、生成 JNI 桥并打包签名；输出到 `dist/`。
-- 账户兼容构建只替换 `lib/arm64-v8a/libikernel.so` 与 `libfwprep.so`，其余原生库及支持资源来自官方 v0.12.0。
-- 两个覆盖库来源：`enoootina/iDroid` 的 Orbit-1.46，提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`（GPL-3.0-or-later）。完整参考树在 `research\orbit-146-source`。
-- 自有 Java 主要在 `app/`：`Plan`、`SlateActivity`、`SlateConsole`、`SlateUpdater`、`SlateFlow`、`SpaceGuard`、`BootAnimation`、`CoastView`、`Catalog`、`ConnectivityTest`、`PenButtons`、`TabletInput`、`MacDefaults`。其余为上游源码经构建脚本改名与适配。
-- 工具链：Python 3.10+、JDK 17、Android SDK Platform 37.0、Build Tools 36.1.0。当前开发机为 Windows，未安装 Android NDK、Go，未本地重编原生库。
-- `tools/test.py` 运行 JVM 测试，核对 APK 结构、内嵌 NOTICE、JNI 桥和原生库来源哈希。`tools/build.py` 调用 `apksigner verify` 验证签名。
+- `tools/build.py`：校验并读取固定来源的官方 v0.12.0 源码、官方 APK，在 `build/` 下解包、改包名/资源/Java、编译 DEX、生成 JNI 桥并打包签名；输出到 `dist/`。其余原生库及支持资源来自官方 v0.12.0。构建通过 `tools/macos_target.py` 将 `tools/profiles/26C91.json` 绑定到 `Device`、`FirmwareDownload`、`DownloadService`、`FirmwareInstall` 与 `IosFiles`；`app/MacTarget.java` 管理同一应用内双系统目录、显式选择与切换限制。稳定版产物为单一 APK，同时包含默认 26B131 与可选 26C91，不生成另包。
+- 预构建快照路径（适用于 0.4.1 至 0.5.2）：`tools/build.py` 读取 `SlatePort-engine-orbit-1.46.apk`（SHA-256 `05117069054d5c01a1c43fea29234c23d5b363111b8919cb93fb891645d21c17`，0.4.2 起），仅替换 `lib/arm64-v8a/libikernel.so`、`libfwprep.so`；当时的 Windows 环境未安装 Android NDK、Go，本地无法重编原生库。
+- 固定源码构建（0.6.0 起）：`tools/native_runtime.py` 从 `enoootina/iDroid` 的 Orbit-1.46 提交 `ef1b39e5a4d042cd524f1823180c2587aef50417`（GPL-3.0-or-later）的 SHA-256 校验源码归档编译 `libikernel.so`、`libfwprep.so`；依次应用 `tools/patches/mac-apfs.patch`（参考 tiann/iDroid PR #4385 的 APFS 拓扑修复）、`tools/patches/mac-version.patch`（版本/构建号识别与首次登录偏好）和 `tools/patches/mac-26C91-install.patch`（fwprep 的 26C91 独立暂存安装选择，默认 Mac 固件与设备身份不变），并沿用上游 `tools/fwprep/with-apfs.sh` 在临时副本上处理 `go-apfs`。
+- 原生构建工具：Python 3.10+、JDK 17、Android SDK Platform 37.0、Build Tools 36.1.0、Android NDK 29.0.14206865（按 `source.properties` 校验）、Go 1.26.x（上游 `tools/fwprep/go.mod` 要求 1.26.0）、CMake 3.22+ 与 Ninja；设置 `ANDROID_HOME`（或 `ANDROID_SDK_ROOT`）供 `native_runtime.py` 定位 SDK/NDK。完整参考树仍在 `research\orbit-146-source`。
+- 系统版本与边界：`mac-version.patch` 从 `SystemVersion.plist` 读取产品版本/构建号，接受 `27.2.1/26B131` 与 `27.3.1/26C91`；`tools/macos_profile.py` 与 `tools/profiles/` 用于只读核对，`tools/macos_target.py` 核对并绑定 26C91 归档成员与尺寸。默认目标为 `27.2.1/26B131`（已验证且保留原系统）；26C91 的入口、独立目录和切换限制见第 2 节，安装、首次登录和桌面启动尚未验证，以 `NOTES.md` 实测为准。
+- APFS 与热路径：`mac-apfs.patch` 合成 `AppleAPFSMedia`/`AppleAPFSContainerScheme` 层级并保留原卷 UUID（registry 版本 `mac-12-slate`），消除 storagekitd 因缺少物理存储父链每 100 ms 重试的路径。0.6.0 代码还批量减少热路径重复工作：`NetworkLink` 仅在 IPv4 路由表变化或目标缺失时重写文件；`fwprep` 的 `writeIdentity` 内容相同时跳过写盘，已有 Mac 根目录刷新 registry 时只更新 identity；`SlateActivity` 拆分状态/预算/显示刷新，并将存储测量与会话探测移到后台且避免重叠测量。0.6.0 磁盘服务采样与相关实测见 `NOTES.md`。
+- 自有 Java 主要在 `app/`：`Plan`、`SlateActivity`、`SlateConsole`、`SlateUpdater`、`SlateFlow`、`SpaceGuard`、`BootAnimation`、`CoastView`、`Catalog`、`ConnectivityTest`、`PenButtons`、`TabletInput`、`MacDefaults`、`MacTarget`、`SlateShortcuts`。其余为上游源码经构建脚本改名与适配。
+- `tools/test.py` 运行 JVM 测试，核对 APK 结构、内嵌 NOTICE、JNI 桥、原生库来源哈希与 26C91 标记。`tools/build.py` 调用 `apksigner verify` 验证签名。
 
-## 4. v0.5.2 功能基线
+## 4. v0.5.2 功能基线（适用于 0.5.2/502）
 
 ### 启动页与显示
 
@@ -83,7 +92,8 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 | v0.4.9 | 预发布 | 深色弹窗按钮可见可点、去掉长摘要行、修正 v0.4.7 残留清理；实机真机 OTA 完整通过 |
 | v0.5.0 | 内部候选 | 按钮 `WRAP_CONTENT`/margin/断行策略、旧安装包清理；未公开 |
 | v0.5.1 | 预发布（最新） | 大字体自适应、弹窗只留更新内容、旧包清理实机验证、真机 OTA 通过 |
-| v0.5.2 | 源码版本 | 快捷显示桌面、会话界面复用、浮层跳过重复文本更新、控制台过渡、显示连接诊断 |
+| v0.5.2 | 已验证源码基线（适用于 0.6.0 前版本） | 快捷显示桌面、会话界面复用、浮层跳过重复文本更新、控制台过渡、显示连接诊断 |
+| v0.6.0 | 当前源码版本（单一应用已验证，暂未公开 Release） | 同签名同版本 0.6.0/600；固定源码三补丁构建、默认 27.2.1 保留原系统、可选 27.3.1 独立准备（安装/登录/启动未验证）、APFS 与热路径优化、界面与窗口快捷键更新；采样与实测见 `NOTES.md` |
 
 详细测试数据与截图证据索引见 [docs/NOTES.md](docs/NOTES.md)。截图位于工作区 `research\`，不属于仓库。
 
@@ -93,9 +103,10 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 2. **商店下载**：拿到账户后分别验证免费应用获取请求、下载开始、完成、安装、启动；与仅浏览目录区分。可参考 Orbit-1.46 `scripts/macos-store-*.sh` 的无 sudo 脱敏诊断思路，但这些脚本未打包进 SlatePort，也不能假设 OrbitCounts 在 macOS 可用。
 3. **诊断采集**：应用侧日志在 `files/mac/ikernel.log`、`ikernel.previous.log`、`fwprep-job.log`。关注5分钟窗口内的 `NSURLErrorDomain`、XPC 4097/4099、`AMSErrorDomain` 计数及 `commerce`/`amsengagementd`/`appstoreagent` 注册域与网络可达性。不得导出账户标识或原始凭据相关消息。
 4. **账户兼容研究结论**：见 `docs/research/2026-12-26-account-store-gaps.md`。其中 P0/P1 改进为待验证推断，不代表已定位真实故障。
-5. **性能**：Y900 实测性能浮层刷新率/GPU 驱动切换可保存；长时间发热、续航、各 GPU 驱动差异未系统测量。当前硬件 Vulkan 路线保留。
-6. **原生构建**：目前两个覆盖库来自下游预构建；Windows 本地无法重建。若需修改 kernel/fwprep，需要 NDK29/Go/CMake 及对应源码环境。
-7. **外观观察到的事项**：多次覆盖安装/重启后 macOS 桌面背景有时为纯黑但窗口、Dock、App Store、系统设置正常；未确认是访客会话恢复、壁纸进程还是渲染问题，未列为已修复。
+5. **26C91 独立系统**：可在同一应用显式选择并单独准备；安装、首次登录和桌面启动尚未验证，以 `docs/NOTES.md` 实测为准。整包 IPSW 下载仅保存恢复镜像，不触发安装、升级或切换。
+6. **性能与 Y900 采样口径**：0.5.2 及更早的 Y900 实测性能浮层刷新率/GPU 驱动切换可保存；长时间发热、续航、各 GPU 驱动差异未系统测量。0.6.0 的 Y900 CPU 采样使用 `tools/y900_cpu.py` 比较前后 `ps` 快照：仅统计 PID、PPID、NAME、COMM 均一致的进程，累计 `TIME+` 差值除以实测秒数乘以 100 得到单核百分比；三轮各约 10 秒，按实际秒数计算。分组为 host（`io.github.jbp201.slateport`）、guest（`libikernel.so`）、GPU（`libgpuhost.so`），`total_percent` 是三组之和（宿主+来宾+GPU，可超过 100%），来宾本身看 `libikernel.so` 组，缺 GPU 时 total 为缺少数据；`[storagekitd]`、`[diskarbitration]`/`[diskarbitrationd]` 只是 `libikernel.so` 内子项，不重复计入 total，也不与三组相加。步骤见 `docs/Y900-CHECKLIST.md`，0.6.0 磁盘服务与性能采样结果见 `docs/NOTES.md`。
+7. **原生构建**：0.6.0 起稳定版由 `tools/native_runtime.py` 从固定 Orbit 源码加三份补丁在本机编译 `libikernel.so`、`libfwprep.so`，需要 Android NDK 29.0.14206865、Go 1.26.x（`go.mod` 1.26.0）、CMake 3.22+ 与 Ninja；0.5.2 及更早使用预构建快照，当时的 Windows 环境无法重建。原生构建与实测记录见 `NOTES.md`。
+8. **外观观察到的事项**：多次覆盖安装/重启后 macOS 桌面背景有时为纯黑但窗口、Dock、App Store、系统设置正常；未确认是访客会话恢复、壁纸进程还是渲染问题，未列为已修复。
 
 ## 7. 参考文件
 
@@ -105,4 +116,5 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 - [docs/releases/](releases/)：各公开版本发布说明。
 - [docs/research/2026-12-25-iauth-and-reims-go.md](research/2026-12-25-iauth-and-reims-go.md)：iauth 与 Reims-Go 调研。
 - [docs/research/2026-12-26-account-store-gaps.md](research/2026-12-26-account-store-gaps.md)：Orbit-1.46 账户与商店兼容缺口分析。
+- [docs/research/2026-12-26-macos-26C91.md](research/2026-12-26-macos-26C91.md)：26C91 归档、补丁边界与待验证项。
 - [docs/UPSTREAM-TRADEMARKS.md](UPSTREAM-TRADEMARKS.md)：上游商标说明。

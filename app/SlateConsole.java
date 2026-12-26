@@ -504,7 +504,7 @@ final class SlateConsole extends Dialog {
 
         section("图形与显示");
         LinearLayout display = card(8);
-        cycle(display, "刷新率", "自动模式使用屏幕最高刷新率", () -> {
+        cycle(display, "刷新率上限", "自动跟随屏幕能力和系统限制", () -> {
             Gpu.RefreshMode current = Gpu.RefreshMode.current(host);
             return current.hz == 0 ? "自动" : current.hz + " Hz";
         }, () -> {
@@ -512,30 +512,32 @@ final class SlateConsole extends Dialog {
             modes[(Gpu.RefreshMode.current(host).ordinal() + 1) % modes.length].save(host);
         });
         divider(display, 18);
-        cycle(display, "GPU 驱动", "自动模式选择可用驱动", () -> {
+        List<Gpu.DriverMode> drivers = Gpu.driverModes(host);
+        cycle(display, "GPU 驱动偏好", "启动时优先尝试所选驱动", () -> {
             Gpu.DriverMode current = Gpu.DriverMode.current(host);
+            if (!drivers.contains(current)) return "自动";
             switch (current) {
                 case AUTO: return "自动";
                 case SYSTEM: return "系统驱动";
                 default: return host.getString(current.label);
             }
         }, () -> {
-            Gpu.DriverMode[] drivers = Gpu.DriverMode.values();
-            drivers[(Gpu.DriverMode.current(host).ordinal() + 1) % drivers.length].save(host);
+            int selected = drivers.indexOf(Gpu.DriverMode.current(host));
+            drivers.get((selected + 1) % drivers.size()).save(host);
         });
         divider(display, 18);
         toggle(display, "性能浮层", null, () -> PerformanceOverlay.enabled(host),
                 on -> PerformanceOverlay.setEnabled(host, on));
 
-        section("CPU 调度");
+        section("桌面调度");
         LinearLayout cpu = card(8);
         File args = argsFile(host);
-        toggle(cpu, "性能核心优先", "--p-cores  ·  WindowServer、WindowManager、Finder",
+        toggle(cpu, "性能核心优先", "优先调度窗口服务和访达",
                 () -> hasLine(args, "--p-cores"), on -> setArg(host, "--p-cores", PERF_P_CORES, on));
         divider(cpu, 18);
-        toggle(cpu, "主屏快速调度", "--home-cores",
-                () -> hasLine(args, "--home-cores"), on -> setArg(host, "--home-cores", null, on));
-        TextView note = label("刷新率、GPU 驱动和 CPU 调度更改将在重启 macOS 后生效。",13,MUTED);
+        toggle(cpu, "自适应帧调度", "根据画面呈现时序调整提交时间（实验）",
+                () -> hasLine(args, "--adaptive-phase"), on -> setArg(host, "--adaptive-phase", null, on));
+        TextView note = label("刷新率、GPU 驱动和调度更改将在重启 macOS 后生效。",13,MUTED);
         note.setPadding(dp(4),0,dp(4),0);
         add(note,14);
     }

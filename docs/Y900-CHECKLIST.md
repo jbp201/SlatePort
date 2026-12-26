@@ -25,5 +25,28 @@
 ## 性能
 
 1. 在两版均开启浮层，关控制台和控制栏，等画面稳定。用 `adb shell dumpsys gfxinfo io.github.jbp201.slateport reset` 重置统计，静置 15 秒，读取同服务的 `Total frames rendered` 和 `Janky frames`。重复三轮；加测关闭浮层的对照并恢复原设置。
-2. 如果场景和输入可重复，另录固定时长的窗口拖动，记录浮层的 `Deliv` 值及 GPU/面板路径。分别记安卓视图绘制数和来宾交付帧率。浮层的 `Mode` 和 `Req` 分别是 Android 活动显示模式和来宾最高请求刷新率。
+2. 如果场景和输入可重复，另录固定时长的窗口拖动，记录浮层的 `Deliv` 值及 GPU/面板路径。分别记安卓视图绘制数和来宾交付帧率。浮层 `Mode`/`Req` 即开头约定的 Android 显示模式与来宾最高请求刷新率。
 3. 只保存脱敏数值和目标应用的界面证据。出现锁屏、签名不符、疑似数据丢失、明显过热或会话崩溃时停止相关步骤。真实账户、购买和 iCloud 操作不在这份清单的测试范围内。
+
+### CPU 计时对比（`tools/y900_cpu.py`）
+
+启动并登录 macOS 后，等桌面稳定，按开头约定的同一设备、同一场景与设置连续测三轮，每轮 10 秒。用 Windows PowerShell 以 UTF-8 无 BOM 保存 `adb shell ps -A -o PID,PPID,TIME+,NAME,COMM` 快照，并只保留目标 app 相关行（避免 PowerShell 5.1 的 `>` 与 `Out-File -Encoding utf8` 写出 UTF-16LE 或带 BOM 的文件）：
+
+```powershell
+$enc = [Text.UTF8Encoding]::new($false)
+$dir = (Get-Location).Path
+$ps = 'ps -A -o PID,PPID,TIME+,NAME,COMM | grep -F -e PID -e io.github.jbp201.slateport -e libikernel.so -e libgpuhost.so'
+for ($r = 1; $r -le 3; $r++) {
+  [IO.File]::WriteAllText((Join-Path $dir "cpu-r$r-before.txt"), ((adb shell $ps) -join "`n") + "`n", $enc)
+  $t0 = Get-Date
+  Start-Sleep -Seconds 10
+  [IO.File]::WriteAllText((Join-Path $dir "cpu-r$r-after.txt"), ((adb shell $ps) -join "`n") + "`n", $enc)
+  $seconds = ((Get-Date) - $t0).TotalSeconds
+  python tools/y900_cpu.py "cpu-r$r-before.txt" "cpu-r$r-after.txt" $seconds
+}
+```
+
+- 多设备时给 `adb` 加 `-s <设备>`；`SECONDS` 必须填两次采集完成之间实测的秒数（如上式），不要固定写 10，三轮各记实测秒数与 host、libikernel.so、libgpuhost.so、total。
+- 单核口径：同 PID、PPID、NAME（及 COMM）的进程累计 CPU 差值 ÷ 实测秒数 × 100，三组或 total 超过 100% 属正常；只在单侧出现或身份不一致的进程不计，两次都无 `libgpuhost.so` 显示「缺少数据」而非 0。
+- `[storagekitd]` 与 `[diskarbitration]`/`[diskarbitrationd]` 只作为 `libikernel.so` 组内的子项输出，仅作 APFS 细分参考，不重复计入 total，也不与三组相加。
+- 原始快照和输出只留本地，不上传、不提交；快照已只保留目标 app 进程行，不记录账户、文档名等用户隐私。

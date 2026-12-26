@@ -26,19 +26,23 @@ if apk.is_file():
         names = z.namelist()
         assert not z.testzip() and len(set(names)) == len(names)
         assert all(not name.endswith((".ipsw", ".img", ".jks", ".p12", ".pem")) for name in names)
-        # The stable kernel and firmware preparer come from the pinned account engine;
-        # the other runtime libraries must remain byte-identical to official v0.12.0.
-        auth = None if beta else zipfile.ZipFile(root / ".cache" / "orbit-account.apk")
-        for name in ("libikernel.so", "libfwprep.so", "libidroidpanel.so", "libgpuhost.so"):
-            path = "lib/arm64-v8a/" + name
-            source = auth if auth is not None and name in ("libikernel.so", "libfwprep.so") else orig
-            assert source.read(path) == z.read(path)
-        if auth is not None:
-            auth.close()
-        assert "assets/SlatePort-NOTICE.md" in names
+        native = {} if beta else build.native_libraries()
+        libraries = {p for p in orig.namelist() if p.startswith("lib/arm64-v8a/")}
+        assert libraries == {p for p in names if p.startswith("lib/arm64-v8a/")}
+        for path in libraries:
+            name = Path(path).name
+            expected = native[name].read_bytes() if name in native else orig.read(path)
+            assert expected == z.read(path)
+        if native:
+            assert b"mac-12-slate" in z.read("lib/arm64-v8a/libfwprep.so")
+            assert b"mac-26C91" in z.read("lib/arm64-v8a/libfwprep.so")
+            assert b"/dev/disk1s2" in z.read("lib/arm64-v8a/libikernel.so")
+        assert z.read("assets/SlatePort-NOTICE.md") == build.slate_notice(beta is not None)
         assert "assets/NOTICES.txt" in names
         dex = z.read("classes.dex")
         for x in (b"Lio/github/jbp201/slateport/SlateActivity;", b"Ldev/idroid/panel/DisplayLink;",
+                  b"Lio/github/jbp201/slateport/SlateShortcuts;",
+                  b"Lio/github/jbp201/slateport/MacTarget;",
                   b"Lio/github/jbp201/slateport/SetupActivity;", b"MacBookAir10,1"):
             assert x in dex
         assert b"Ldev/idroid/panel/MainActivity;" not in dex

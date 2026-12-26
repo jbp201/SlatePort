@@ -1,0 +1,127 @@
+diff --git a/tools/fwprep/install.go b/tools/fwprep/install.go
+--- a/tools/fwprep/install.go
++++ b/tools/fwprep/install.go
+@@ -79,4 +79,14 @@
+ }
+ 
++// Opt-in staging only. Keep the default Mac firmware and Device identity unchanged.
++// Sizes below are after ZIP inflation (tools/profiles/26C91.json).
++var mac26C91 = firmwareSet{
++	ipswSize:    25731481818,
++	systemImage: "141-78788-090.dmg.aea", systemSize: 11274289152,
++	cryptexImage: "141-78703-092.dmg.aea", cryptexSize: 2415919104,
++	appCryptexImage: "141-78526-093.dmg", appCryptexSize: 52428800,
++	deviceTree: "DeviceTree.j313ap.im4p", deviceTreeSize: 43217,
++}
++
+ // members are what install reads of the firmware's IPSW, the device tree first; the
+ // large AEA images are read in place, so they must be stored, not compressed.
+@@ -182,4 +192,5 @@
+ 	keep := fl.Bool("keep", false, "keep the images afterwards")
+ 	device := fl.String("device", phoneDevice, "the device the firmware is for")
++	macBuild := fl.String("mac-build", "", "Mac build: 26B131 (default) or isolated 26C91 staging")
+ 	fl.Parse(args)
+ 	if *firmware == "" || *root == "" || *ikernel == "" {
+@@ -189,4 +200,59 @@
+ 	if !ok {
+ 		return fmt.Errorf("no firmware known for %s", *device)
++	}
++	if *macBuild != "" && (*device != macDevice || (*macBuild != "26B131" && *macBuild != "26C91")) {
++		return fmt.Errorf("unsupported -mac-build %q for %s", *macBuild, *device)
++	}
++	staging := *macBuild == "26C91"
++	if staging {
++		home := filepath.Dir(*root)
++		if !filepath.IsAbs(home) || filepath.Base(home) != "mac-26C91" ||
++			*root != filepath.Join(home, "root.new") || *firmware != filepath.Join(home, "firmware") {
++			return fmt.Errorf("26C91 requires an isolated mac-26C91/{firmware,root.new}")
++		}
++		if fi, err := os.Lstat(home); err != nil || !fi.IsDir() {
++			return fmt.Errorf("26C91 requires a private directory: %s", home)
++		}
++		// Local IPSW scratch files may already have the empty directory made by
++		// FirmwareDownload. Never accept stale members or a redirected path.
++		if *local {
++			info, err := os.Lstat(*firmware)
++			if err == nil {
++				if !info.IsDir() {
++					return fmt.Errorf("26C91 firmware path is not a directory")
++				}
++				entries, err := os.ReadDir(*firmware)
++				if err != nil {
++					return err
++				}
++				if len(entries) != 0 {
++					return fmt.Errorf("26C91 local IPSW requires an empty firmware directory")
++				}
++			} else if os.IsNotExist(err) {
++				if err := os.Mkdir(*firmware, 0700); err != nil {
++					return err
++				}
++			} else {
++				return err
++			}
++		} else {
++			if fi, err := os.Lstat(*firmware); err != nil || !fi.IsDir() {
++				return fmt.Errorf("26C91 requires its own firmware directory")
++			}
++			for _, m := range mac26C91.members() {
++				info, err := os.Lstat(filepath.Join(*firmware, filepath.Base(m.name)))
++				if err != nil {
++					return err
++				}
++				if !info.Mode().IsRegular() || info.Size() != int64(m.size) {
++					return fmt.Errorf("expected %s (%d bytes) for 26C91", m.name, m.size)
++				}
++			}
++		}
++		if err := os.Mkdir(*root, 0755); err != nil {
++			return fmt.Errorf("26C91 requires a new staging root: %w", err)
++		}
++		fw = mac26C91
++		*keep = true
+ 	}
+ 	img := func(name string) string { return filepath.Join(*firmware, name) }
+@@ -224,6 +273,8 @@
+ 		}
+ 	}
+-	if err := os.RemoveAll(*root); err != nil {
+-		return err
++	if !staging {
++		if err := os.RemoveAll(*root); err != nil {
++			return err
++		}
+ 	}
+ 
+@@ -262,4 +313,14 @@
+ 	if err != nil {
+ 		return fmt.Errorf("system volume: %w", err)
++	}
++
++	if staging {
++		sv, err := readSystemVersion(*root)
++		if err != nil {
++			return fmt.Errorf("SystemVersion.plist: %w", err)
++		}
++		if sv.ProductName != "macOS" || sv.ProductVersion != "27.3.1" || sv.ProductBuildVersion != *macBuild {
++			return fmt.Errorf("expected macOS 27.3.1 (26C91), got %s %s (%s)", sv.ProductName, sv.ProductVersion, sv.ProductBuildVersion)
++		}
+ 	}
+ 
+diff --git a/tools/fwprep/main.go b/tools/fwprep/main.go
+--- a/tools/fwprep/main.go
++++ b/tools/fwprep/main.go
+@@ -5,5 +5,5 @@
+ // step is done, on the device and on a computer alike:
+ //
+-//	fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL]   all of it (what the app runs)
++//	fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL] [-mac-build BUILD]   all of it (what the app runs)
+ //	fwprep cache [-from SRC | -patch-only] [-ldar] [-nopauth] [-nolse2] DIR      the shared cache (cache.go)
+ //	fwprep registry DEVICETREE OUT.bin                       the IOKit registry (registry.go)
+@@ -90,5 +90,5 @@
+ 
+ func usage() {
+-	fmt.Fprintln(os.Stderr, `usage: fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL]
++	fmt.Fprintln(os.Stderr, `usage: fwprep install -firmware DIR -root DIR -ikernel PATH [-device MODEL] [-mac-build BUILD]
+        fwprep ls IMAGE [PATH]
+        fwprep extract IMAGE DEST [PATH]

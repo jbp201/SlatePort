@@ -8,46 +8,80 @@ import java.util.Random;
 
 /** A vector dusk scene, drawn only on invalidation. No bitmap assets or animation loop. */
 final class CoastView extends View {
+    static final int SHORE = 0xff10242f;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+
     CoastView(Context c) { super(c); }
-    private void ridge(Canvas c, int color, float... points) {
-        path.reset(); path.moveTo(points[0], points[1]);
-        for (int i=2; i<points.length; i+=2) path.lineTo(points[i],points[i+1]);
-        path.lineTo(points[points.length-2],600); path.lineTo(points[0],600);
-        path.close(); pen.setColor(color); c.drawPath(path,pen);
+
+    private void silhouette(Canvas c, int color, float... points) {
+        path.reset();
+        path.moveTo(points[0], points[1]);
+        for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+        path.close();
+        pen.setColor(color);
+        c.drawPath(path, pen);
     }
+
+    private void wash(Canvas c, int top, int bottom, int... colors) {
+        pen.setShader(new LinearGradient(0, top, 0, bottom, colors, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, top, 800, bottom, pen);
+        pen.setShader(null);
+    }
+
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
-        c.scale(getWidth()/800f,getHeight()/600f);
-        pen.setShader(new LinearGradient(0,0,0,600,new int[]{0xff0d3647,0xff427887,0xffecaf8d,0xff2b666f,0xff10242f},
-                    new float[]{0,.32f,.576f,.59f,1},Shader.TileMode.CLAMP));
-        c.drawRect(0,0,800,600,pen);
+        float sx = getWidth() / 800f, sy = getHeight() / 600f;
+        // Stretch the coastline to the frame, keeping the sun and beacon in proportion.
+        float unit = Math.min(sx, sy);
+        c.scale(sx, sy);
+        wash(c, 0, 360, 0xff0c2a3c, 0xff165068, 0xff65989c, 0xffffb687);
+        c.save();
+        c.translate(577, 272);
+        c.scale(unit / sx, unit / sy);
+        pen.setShader(new RadialGradient(0, 0, 255, 0xbaffaf74, 0x00ffc182, Shader.TileMode.CLAMP));
+        c.drawCircle(0, 0, 255, pen);
         pen.setShader(null);
+        pen.setColor(0xffffe1ad);
+        c.drawCircle(0, 0, 61, pen);
+        c.restore();
+
+        silhouette(c, 0xff828789, 0,261, 87,237, 194,287, 221,282, 277,302, 370,252, 384,255,
+                447,297, 480,289, 545,323, 588,331, 669,286, 715,277, 800,228, 800,360, 0,360);
+        silhouette(c, 0xff476b77, 0,230, 93,270, 141,270, 210,306, 288,321, 367,301,
+                425,329, 472,336, 519,358, 618,339, 685,313, 717,313, 800,261, 800,360, 0,360);
+        wash(c, 358, 600, 0xff88b4ad, 0xff317483, 0xff164055);
         Random rand = new Random(227);
-        pen.setColor(0x90ebfff8);
-        for (int i=0;i<64;i++) c.drawCircle(rand.nextInt(800),rand.nextInt(217),.5f+rand.nextFloat()*1.3f,pen);
-        pen.setShader(new RadialGradient(574,270,177,0x56ffc491,0x00f1b881,Shader.TileMode.CLAMP));
-        c.drawCircle(574,270,177,pen); pen.setShader(null);
-        float ratio = (getWidth()/800f)/(getHeight()/600f);
-        pen.setColor(0xffffdea9); c.drawOval(505,270-69*ratio,643,270+69*ratio,pen);
-        ridge(c,0xff7e8889,0,245,100,202,167,265,228,248,315,289,375,253,433,298,475,278,
-                510,303,538,311,610,324,689,275,760,268,800,276);
-        ridge(c,0xff416570,0,265,140,238,190,278,219,263,276,291,307,302,361,309,438,332,545,347,
-                640,319,721,289,800,237);
-        pen.setShader(new LinearGradient(0,343,0,600,0xff83aea7,0xff143340,Shader.TileMode.CLAMP));
-        c.drawRect(0,343,800,600,pen); pen.setShader(null);
-        for (int i=0;i<200;i++) {
-            int y=345+rand.nextInt(245);
-            float x=rand.nextInt(800);
-            pen.setColor(Math.abs(x-560)<30+(y-340)*0.32 ? 0x9affd2a2 : 0x405bd5c9);
-            c.drawRect(x,y,x+rand.nextInt(44)+1,y+rand.nextFloat()*3,pen);
+        for (int i = 0; i < 210; i++) {
+            float depth = rand.nextFloat();
+            float y = 360 + depth * 195;
+            float x = i < 150 ? rand.nextInt(800) : 577 + (rand.nextFloat() - .5f) * (60 + depth * 110);
+            float half = 2 + rand.nextFloat() * (8 + depth * 27);
+            pen.setColor(Math.abs(x - 577) < 37 + depth * 55 ? 0xaaffd19c : 0x507ed0c2);
+            c.drawOval(x - half, y, x + half, y + 1 + 2 * depth, pen);
         }
-        ridge(c,0xff1f4752,0,229,72,248,140,289,201,290,255,324,300,340,384,356,478,369,0,395);
-        ridge(c,0xff1b3947,800,264,720,312,693,349,636,362,622,372,800,389);
-        ridge(c,0xff102f3a,0,301,125,350,164,391,286,414,362,456,475,491,525,556,688,600,0,600);
-        ridge(c,0xff102732,800,371,730,399,676,444,608,470,530,509,405,559,312,600,800,600);
-        pen.setShader(new LinearGradient(0,308,0,600,0x00112631,0xf610202a,Shader.TileMode.CLAMP));
-        c.drawRect(0,308,800,600,pen); pen.setShader(null);
+
+        silhouette(c, 0xff245162, 0,275, 42,282, 84,310, 122,316, 165,344, 261,355, 292,367,
+                372,374, 411,386, 454,390, 480,397, 0,402);
+        silhouette(c, 0xff203f50, 800,304, 749,337, 724,341, 700,369, 671,375, 658,385,
+                625,392, 603,402, 800,408);
+        c.save();
+        c.translate(224, 419);
+        c.scale(unit / sx, unit / sy);
+        silhouette(c, 0xff162f3d, -15,6, -9,-68, 9,-68, 15,6);
+        silhouette(c, 0xffd9b099, 4,-67, 9,-67, 15,5, 7,5);
+        pen.setColor(0xff102d3c);
+        c.drawRect(-14, -72, 14, -66, pen);
+        c.drawRect(-10, -86, 10, -72, pen);
+        silhouette(c, 0xff102d3c, -14,-86, 0,-97, 14,-86);
+        pen.setColor(0xffffdaa1);
+        c.drawRect(-7, -84, 7, -74, pen);
+        c.restore();
+        silhouette(c, 0xff123442, 0,325, 33,344, 107,365, 132,389, 178,407, 214,412,
+                239,411, 267,428, 315,436, 366,469, 441,484, 473,502, 0,525);
+        silhouette(c, 0xff102937, 800,394, 764,415, 692,436, 653,470, 573,495,
+                552,512, 482,530, 417,568, 282,600, 800,600);
+        silhouette(c, SHORE, 0,427, 67,455, 117,493, 181,497, 253,540, 389,576, 450,600, 0,600);
+        wash(c, 435, 600, 0x0010242f, 0x9010242f, SHORE);
     }
 }

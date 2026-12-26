@@ -38,6 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: false
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,8 +52,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install SDK platform and build tools
+      - name: Install SDK platform and native build tools
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then
@@ -58,23 +65,30 @@ jobs:
           echo "SDKMANAGER=$SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.1.0"
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.1.0" "ndk;29.0.14206865"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Build APK with pinned inputs
+        env:
+          SLATEPORT_TEST_NATIVE: "1"
         run: python tools/build.py
 
-      - name: Save first build and print its hash
+      - name: Save APK and native hashes, then set aside the native build cache
         run: |
           cp dist/SlatePort-v*.apk /tmp/slateport-first.apk
           sha256sum /tmp/slateport-first.apk
+          sha256sum .cache/slate-native/*/*.so | tee /tmp/slateport-native.sha256
+          mv .cache/slate-native "$RUNNER_TEMP/slate-native-first"
 
-      - name: Build again from the same inputs
+      - name: Recompile both libraries and rebuild with the same signing key
+        env:
+          GOCACHE: ${{ runner.temp }}/slate-go-second
         run: python tools/build.py
 
-      - name: Verify reproducible APK, structure and overlay
+      - name: Compare native binaries and APK, verify structure and overlay
         run: |
+          sha256sum --check /tmp/slateport-native.sha256
           sha256sum dist/SlatePort-v*.apk
           cmp /tmp/slateport-first.apk dist/SlatePort-v*.apk
           python tools/test.py
