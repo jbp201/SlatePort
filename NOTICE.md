@@ -1,4 +1,4 @@
-# SlatePort 0.6.0
+# SlatePort 0.7.0
 
 Independent Android derivative based on [tiann/iDroid v0.12.0](https://github.com/tiann/iDroid/tree/84de598348e94b9dc246fa59b4b42888b4da8d51), GPL-3.0-or-later, with its trademark reservation. See LICENSE and docs/UPSTREAM-TRADEMARKS.md. Upstream copyrights and dependency terms remain with their respective authors.
 
