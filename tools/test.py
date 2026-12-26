@@ -15,11 +15,13 @@ os.chdir(root)
 with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
                     "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
-                    "app/PerformancePollCadence.java", "tests/PlanTest.java",
-                    "tests/PerformancePollCadenceTest.java"], check=True)
+                    "app/PerformancePollCadence.java", "app/MacDisplayProfile.java",
+                    "tests/PlanTest.java", "tests/PerformancePollCadenceTest.java",
+                    "tests/MacDisplayProfileTest.java"], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PlanTest",
                     *sys.argv[1:]], check=True)
     subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.PerformancePollCadenceTest"], check=True)
+    subprocess.run(["java", "-cp", classes, "io.github.jbp201.slateport.MacDisplayProfileTest"], check=True)
 apk = root / "dist" / ("SlatePort-v" + VERSION + ".apk")
 if apk.is_file():
     beta = build.beta_inputs()
@@ -44,6 +46,7 @@ if apk.is_file():
         dex = z.read("classes.dex")
         for x in (b"Lio/github/jbp201/slateport/SlateActivity;", b"Ldev/idroid/panel/DisplayLink;",
                   b"Lio/github/jbp201/slateport/SlateShortcuts;",
+                  b"Lio/github/jbp201/slateport/MacDisplayProfile;",
                   b"Lio/github/jbp201/slateport/MacTarget;",
                   b"Lio/github/jbp201/slateport/SetupActivity;", b"MacBookAir10,1"):
             assert x in dex

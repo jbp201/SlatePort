@@ -23,6 +23,7 @@ public final class SlateActivity extends Activity {
         MINT=0xff8ae1c4, PEACH=0xffffbf94, INK=0xff0a302c;
     private static final String CACHE_MISMATCH = "当前运行库与系统共享缓存不匹配。";
     private SharedPreferences prefs;
+    private MacDisplayProfile.Store displayStore;
     private TextView freeText, storage, projection, versionNote, state, detail, primary, profile;
     private LinearLayout body, hardware, scaleGuide, actions;
     private View dockDivider;
@@ -165,6 +166,12 @@ public final class SlateActivity extends Activity {
             if (geometry[0] != width) title += " · 本机 " + pixelSize(geometry);
             addResolution(choices, title, width, chosen, dialog);
         }
+        add(content, action("保存当前档为自定义", MINT, v -> saveCustomDisplay(dialog)), 14);
+        TextView restore = action("恢复自定义档", FG, v -> restoreCustomDisplay(dialog));
+        boolean hasCustom = MacDisplayProfile.customCap(displayStore, MacTarget.current()) != null;
+        restore.setEnabled(hasCustom);
+        if (!hasCustom) restore.setAlpha(.45f);
+        add(content, restore, 8);
         dialog.show();
     }
 
@@ -182,8 +189,8 @@ public final class SlateActivity extends Activity {
     }
 
     private void selectResolution(int width) {
-        prefs.edit().putInt(displayKey("resolution"), width).remove(displayKey("mode")).apply();
-        Device.MacResolutionCap.fromMaxWidth(width == 0 ? adaptiveWidth() : width).save(this);
+        MacDisplayProfile.saveSelection(displayStore, MacTarget.current(),
+                MacDisplayProfile.capForWidth(width), true);
         refreshPlan();
     }
 
@@ -200,28 +207,46 @@ public final class SlateActivity extends Activity {
         if (native4K(geometry)) return "原生 4K · " + pixelSize(geometry);
         return geometry[0] == width ? pixelSize(geometry) : width + " px 上限";
     }
-    private static String displayKey(String name) {
-        String build = MacTarget.current();
-        return MacTarget.DEFAULT.equals(build) ? name : name + "." + build;
+    private String displayName(String capName) {
+        Device.MacResolutionCap cap = Device.MacResolutionCap.valueOf(capName);
+        int[] dm = Device.macLocalDisplayMetrics(this);
+        int[] geometry = MacDesktop.resolveLocalGeometry(cap.effectiveMaxWidth(this), dm[0], dm[1], dm[2]);
+        String size = pixelSize(geometry);
+        if (cap == Device.MacResolutionCap.AUTO) return "自适应 · " + size;
+        return cap.maxWidth == Plan.NATIVE_WIDTH ? "原生 4K · " + size : size;
     }
     private int savedWidth() {
-        String resolution = displayKey("resolution");
-        if (prefs.contains(resolution)) {
-            int width=prefs.getInt(resolution,0);
-            return Plan.indexOfWidth(width)>=0?width:0;
-        }
-        int old=prefs.getInt(displayKey("mode"),0);
-        return old==1?1920:old==2?1600:old==3?1280:0;
-    }
-    private int adaptiveWidth() {
-        PowerManager power=getSystemService(PowerManager.class);
-        BatteryManager battery=getSystemService(BatteryManager.class);
-        return Plan.resolution(1920,Build.VERSION.SDK_INT>=29?power.getCurrentThermalStatus():0,
-            power.isPowerSaveMode(),battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),battery.isCharging());
+        return Device.MacResolutionCap.current(this).maxWidth;
     }
     private int widthLimit() {
-        int width=savedWidth();
-        return width>0?width:adaptiveWidth();
+        return Device.MacResolutionCap.current(this).effectiveMaxWidth(this);
+    }
+    private void saveCustomDisplay(Dialog picker) {
+        String build = MacTarget.current();
+        String cap = Device.MacResolutionCap.current(this).name();
+        new AlertDialog.Builder(this).setTitle("保存自定义显示配置")
+            .setMessage("将「" + displayName(cap) + "」保存给 macOS " + MacTarget.version(build)
+                    + "。另一系统的设置保持不变。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", (d, w) -> {
+                MacDisplayProfile.saveCustom(displayStore, build, cap, true);
+                picker.dismiss();
+                Toast.makeText(this, "已保存当前系统的自定义显示配置", Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+    private void restoreCustomDisplay(Dialog picker) {
+        String build = MacTarget.current();
+        String cap = MacDisplayProfile.customCap(displayStore, build);
+        if (cap == null) return;
+        new AlertDialog.Builder(this).setTitle("恢复自定义显示配置")
+            .setMessage("恢复 macOS " + MacTarget.version(build) + " 保存的「" + displayName(cap)
+                    + "」？\n\n新值在下次启动生效；正在运行时不会自动重启。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("恢复", (d, w) -> {
+                if (!MacDisplayProfile.restoreCustom(displayStore, build, true)) return;
+                refreshPlan();
+                picker.dismiss();
+            }).show();
     }
     private int panelWidth(int limit) {
         int screen = getResources().getConfiguration().screenWidthDp;
@@ -548,6 +573,14 @@ public final class SlateActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = SpaceGuard.prefs(this);
+        SharedPreferences panelPrefs = getSharedPreferences("panel", MODE_PRIVATE);
+        displayStore = new MacDisplayProfile.Store() {
+            public String getString(String key, String fallback) { return panelPrefs.getString(key, fallback); }
+            public void putString(String key, String value) { panelPrefs.edit().putString(key, value).apply(); }
+            public void putSelection(String key, String value, String migrationKey) {
+                panelPrefs.edit().putString(key, value).putBoolean(migrationKey, true).apply();
+            }
+        };
         trial = MacTarget.LATEST.equals(MacTarget.current());
         Configuration config = getResources().getConfiguration();
         float width = config.screenWidthDp / Math.max(1f, config.fontScale);
@@ -780,15 +813,22 @@ public final class SlateActivity extends Activity {
     private void refreshPlan() {
         int selected = savedWidth();
         int[] dm = Device.macLocalDisplayMetrics(this);
-        int[] geometry = MacDesktop.resolveLocalGeometry(selected == 0 ? adaptiveWidth() : selected,
-                dm[0], dm[1], dm[2]);
-        profile.setText(pixelSize(geometry));
+        int[] geometry = MacDesktop.resolveLocalGeometry(widthLimit(), dm[0], dm[1], dm[2]);
+        String effective;
+        try { effective = Kernel.effectiveMacPanelSpec(this); }
+        catch (RuntimeException unavailable) { effective = MacDesktop.panelSpec(geometry); }
+        String[] parts = effective.split("@", 2);
+        boolean isNative4K = "3840x2560".equals(parts[0]) || "2560x3840".equals(parts[0]);
+        profile.setText(panelSize(effective));
         displayHint.setText(selected == 0 ? "自适应 · 随温度和电量调整"
-                : native4K(geometry) ? "原生 4K" : "固定 · " + selected + " px 上限");
+                : isNative4K ? "原生 4K" : "固定 · " + selected + " px 上限");
         adaptiveDisplay.setChecked(selected == 0);
         highResolutionDisplay.setChecked(selected == Plan.NATIVE_WIDTH);
         updateActiveDisplay();
-        updateScaleGuide(selected, native4K(geometry));
+        int effectiveWidth;
+        try { effectiveWidth = Integer.parseInt(parts[0].split("x", 2)[0]); }
+        catch (RuntimeException ignored) { effectiveWidth = geometry[0]; }
+        updateScaleGuide(effectiveWidth, isNative4K);
     }
 
     private void updateActiveDisplay() {
@@ -1079,7 +1119,6 @@ public final class SlateActivity extends Activity {
     }
     private void launch(boolean automatic) {
         if (checkingPanel || MacTarget.switching()) return;
-        Device.MacResolutionCap.fromMaxWidth(widthLimit()).save(this);
         if (DownloadService.running()) { openMain(true,automatic); return; }
         final Context app=getApplicationContext();
         int id = resumeId;

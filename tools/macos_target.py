@@ -20,6 +20,54 @@ def device(s, sub, beta):
         }""")
         s = sub(s, "getString(PREF, AUTO.name())", "getString(widthKey(), AUTO.name())")
         s = sub(s, "putString(PREF, name())", "putString(widthKey(), name())")
+        s = sub(s, """\
+        static MacResolutionCap current(Context c) {
+            String saved = c.getSharedPreferences("panel", Context.MODE_PRIVATE).getString(widthKey(), AUTO.name());
+            try { return valueOf(saved); }
+            catch (IllegalArgumentException e) { return AUTO; }
+        }
+
+        void save(Context c) {
+            c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putString(widthKey(), name()).apply();
+        }""", """\
+        static MacResolutionCap current(Context c) {
+            android.content.SharedPreferences panel = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
+            String saved = panel.getString(widthKey(), null);
+            String migrationKey = MacDisplayProfile.migratedKey(MAC.build);
+            if (!panel.getBoolean(migrationKey, false)) {
+                android.content.SharedPreferences slate = c.getSharedPreferences("slate", Context.MODE_PRIVATE);
+                String resolutionKey = MacDisplayProfile.legacyKey("resolution", MAC.build);
+                String modeKey = MacDisplayProfile.legacyKey("mode", MAC.build);
+                saved = MacDisplayProfile.migrateCap(slate.contains(resolutionKey),
+                        slate.getInt(resolutionKey, 0), slate.contains(modeKey), slate.getInt(modeKey, 0), saved);
+                panel.edit().putString(widthKey(), saved).putBoolean(migrationKey, true).apply();
+            }
+            if (!MacDisplayProfile.validCap(saved)) saved = AUTO.name();
+            try { return valueOf(saved); }
+            catch (IllegalArgumentException e) { return AUTO; }
+        }
+
+        void save(Context c) {
+            c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit()
+                    .putString(widthKey(), name())
+                    .putBoolean(MacDisplayProfile.migratedKey(MAC.build), true).apply();
+        }""")
+
+    s = sub(s, "        void save(Context c) {", """\
+        int effectiveMaxWidth(Context c) {
+            if (this != AUTO) return maxWidth;
+            android.os.PowerManager power = c.getSystemService(android.os.PowerManager.class);
+            android.os.BatteryManager battery = c.getSystemService(android.os.BatteryManager.class);
+            int thermal = android.os.Build.VERSION.SDK_INT >= 29 && power != null
+                    ? power.getCurrentThermalStatus() : 0;
+            boolean saver = power != null && power.isPowerSaveMode();
+            int level = battery != null
+                    ? battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) : -1;
+            boolean charging = battery != null && battery.isCharging();
+            return Plan.resolution(1920, thermal, saver, level, charging);
+        }
+
+        void save(Context c) {""")
 
     p = macos_archive.load_profile()
     if p["build"] != "26C91" or p["board"] != "j313ap":
@@ -71,6 +119,7 @@ def device(s, sub, beta):
     }
     static final boolean HAS_MAC_26C91 = """ + str(not beta).lower() + ";\n" + "\n".join(fields))
     # The same Apple model identifies both Mac profiles. It cannot disambiguate the build.
+    s = sub(s, "MacResolutionCap.current(c).maxWidth,", "MacResolutionCap.current(c).effectiveMaxWidth(c),")
     return sub(s, "for (Device x : values()) if (x.model.equals(name)) d = x;",
                "for (Device x : listed()) if (x.model.equals(name)) d = x;")
 
@@ -254,6 +303,31 @@ def inject(s, name, sub, *, beta):
     if name == "MacApps.java":
         return s.replace("IosFiles.MAC_DOWNLOADS", "IosFiles.macDownloadsId()")
     if beta:
+        return s
+    if name == "SettingsActivity.java":
+        s = sub(s, "MacDesktop.resolveLocalGeometry(cap.maxWidth, dm[0], dm[1], dm[2])",
+                "MacDesktop.resolveLocalGeometry(cap.effectiveMaxWidth(this), dm[0], dm[1], dm[2])")
+        s = sub(s,
+                """\
+            String detail = desktopOverride
+                    ? getString(R.string.settings_mac_resolution_desktop_override)
+                    : cap == Device.MacResolutionCap.AUTO
+                            ? getString(R.string.settings_mac_resolution_auto_detail, dims) : dims;""",
+                """\
+            String detail = desktopOverride
+                    ? getString(R.string.settings_mac_resolution_desktop_override)
+                    : cap == Device.MacResolutionCap.AUTO ? "自适应 · " + dims : dims;""")
+        s = sub(s, "        String[] labels = new String[choiceCaps.length];",
+                "        String[] labels = new String[choiceCaps.length];\n"
+                "        int[] adaptive = MacDesktop.resolveLocalGeometry("
+                "Device.MacResolutionCap.AUTO.effectiveMaxWidth(this), dm[0], dm[1], dm[2]);")
+        s = sub(s,
+                """\
+            labels[i] = choiceCaps[i] == 0
+                    ? getString(R.string.settings_mac_resolution_auto_detail, dims) : dims;""",
+                """\
+            labels[i] = choiceCaps[i] == 0
+                    ? "自适应 · " + adaptive[0] + "×" + adaptive[1] : dims;""")
         return s
     if name == "IdroidApp.java":
         return sub(s, "        super.onCreate();", "        super.onCreate();\n        MacTarget.restore(this);")
