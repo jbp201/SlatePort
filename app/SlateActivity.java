@@ -680,6 +680,7 @@ public final class SlateActivity extends Activity {
         primary.setPressed(false);
         primary.jumpDrawablesToCurrentState();
         input.stop();
+        SlateUpdater.onPause(this);
         super.onPause();
     }
 

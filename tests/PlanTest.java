@@ -112,6 +112,14 @@ public final class PlanTest {
         }
     }
     public static void main(String[] args) throws Exception {
+        PollGate polls = new PollGate();
+        expect(polls.schedule());
+        expect(!polls.schedule()); // repeated resume must not add another poll chain
+        polls.fired();
+        expect(polls.schedule()); // a completed poll can schedule its successor
+        polls.cancel();
+        expect(polls.schedule()); // pause cancels the queued callback for a later resume
+        polls.fired();
         long g=Plan.GIB;
         expect(Plan.remaining(128*g,3*g,96)==93*g);
         expect(Plan.remaining(72*g,0,96)==64*g);

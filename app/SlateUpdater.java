@@ -59,6 +59,11 @@ final class SlateUpdater {
     private static final String PREFS = "slate-update";
     private static final String APK = "application/vnd.android.package-archive";
     private static final int MAX_DOWNLOAD_RETRIES = 24;
+    private static final Handler POLL_HANDLER = new Handler(Looper.getMainLooper());
+    private static final PollGate POLL_GATE = new PollGate();
+    private static Runnable pollTask;
+    private static Activity pollHost;
+    private static Activity resumedActivity;
     private static boolean launched;
 
     private SlateUpdater() {}
@@ -435,7 +440,7 @@ final class SlateUpdater {
     }
 
     private static void poll(final Activity a) {
-        if (a.isFinishing() || a.isDestroyed()) return;
+        if (a != resumedActivity || a.isFinishing() || a.isDestroyed()) return;
         final SharedPreferences p = prefs(a);
         long id = p.getLong("download_id", -1);
         if (id < 0) return;
@@ -500,10 +505,36 @@ final class SlateUpdater {
             android.util.Log.w("SlatePortUpdate", "download poll: " + e);
             again = true;
         }
-        if (again) new Handler(Looper.getMainLooper()).postDelayed(() -> poll(a), 1000);
+        if (again) schedulePoll(a);
+    }
+
+    private static void schedulePoll(Activity a) {
+        if (a != resumedActivity) return;
+        if (!POLL_GATE.schedule()) return;
+        pollHost = a;
+        Runnable task = () -> {
+            if (pollHost != a) return;
+            pollTask = null;
+            pollHost = null;
+            POLL_GATE.fired();
+            poll(a);
+        };
+        pollTask = task;
+        POLL_HANDLER.postDelayed(task, 1000);
+    }
+
+    static void onPause(Activity a) {
+        if (resumedActivity == a) resumedActivity = null;
+        if (pollHost != a) return;
+        if (pollTask != null) POLL_HANDLER.removeCallbacks(pollTask);
+        pollTask = null;
+        pollHost = null;
+        POLL_GATE.cancel();
     }
 
     static void onResume(Activity a) {
+        if (pollHost != null && pollHost != a) onPause(pollHost);
+        resumedActivity = a;
         SharedPreferences p = prefs(a);
         int installed = version(currentVersion(a));
         Release r = pending(a);

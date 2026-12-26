@@ -73,7 +73,7 @@ SlatePort 是运行在 ARM64 Android 上的本地 macOS 环境，基于 tiann/iD
 
 - 每次启动进程查询 GitHub Releases（包含 pre-release，排除 draft），取高于当前版本的最高版本；APK 资产必须是 `SlatePort-*.apk` 且来自本仓库 Release 下载地址。
 - 首次点击安装且无「安装未知应用」权限时保存 pending 并跳系统授权页；返回后自动继续。
-- DownloadManager 下载到应用私有外部下载目录；`SlateUpdater` 持久化 URL/版本/摘要/进度时间，每1秒轮询。
+- DownloadManager 下载到应用私有外部下载目录；`SlateUpdater` 持久化 URL/版本/摘要/进度时间，前台每1秒最多保留一条轮询链。页面暂停时撤销待执行轮询，DownloadManager 可继续下载；回前台重新检查已保存任务并恢复监测。
 - 网络/任务异常：`STATUS_PAUSED` 8秒无进展、`STATUS_PENDING` 15秒、其他未成功状态30秒无进展，或 `STATUS_FAILED`/记录丢失时，移除旧任务并重新入队；最多24次，退避1–6秒。应用回前台会接续无 active id 的未完成任务。
 - 只在任务版本高于已安装版本时续传；旧 pending 或中断记录直接丢弃，不会后台下载旧版本。
 - 下载成功先核对 GitHub 资产摘要 `sha256:`，验证通过后拉起系统安装器；成功后清除临时元数据。
