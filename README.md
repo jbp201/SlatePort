@@ -2,11 +2,15 @@
 
 面向联想拯救者 Y900 13 的 Android 本地 macOS 实验环境。基于 [iDroid v0.12.0](https://github.com/tiann/iDroid/tree/v0.12.0) 独立开发，使用不同的包名、界面、启动图和签名，可与上游版本共存。
 
-**当前源码版本为 0.7.0（versionCode 700），尚未发布 GitHub Release。** 空闲帧率浮层已退避至每 5 秒采样，并在检测到新帧时恢复每秒更新。这降低的是浮层唤醒，不表示虚拟机帧率提高。Y900 上已验证的前一版是 0.6.0。最新公开预发布为 [v0.5.1](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，最新正式版为 [v0.4.0](https://github.com/jbp201/SlatePort/releases/tag/v0.4.0)。
+**当前源码版本为 0.8.0（versionCode 800），尚未发布 GitHub Release。** Y900 上已确证的安装与登录记录来自 0.6.0。最新公开预发布为 [v0.5.1](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，最新正式版为 [v0.4.0](https://github.com/jbp201/SlatePort/releases/tag/v0.4.0)。
 
 **默认系统为 macOS 27.2.1（26B131）。macOS 27.3.1（26C91）暂无法启动。** Y900 已下载、校验并解包约 13.72 GB 的四个组件。安装在共享缓存匹配阶段停止，组件和暂存目录仍保留。当前运行库会拒绝未匹配的缓存配置。已验证在同一应用内切回 27.2.1 并重新登录。详见[真机记录](docs/NOTES.md)和 [26C91 适配说明](docs/research/2026-12-26-macos-26C91.md)。
 
 应用在 Android 沙盒内运行 macOS 用户空间，由上游兼容层提供所需的内核接口。无需刷机、Root、解锁 Bootloader 或修改分区。它不提供完整虚拟机的安全隔离。
+
+**0.8.0 桌面显示**。启动页可内联切换自适应与 3840 px，分别显示当前桌面和下次启动的本机屏幕预估。完整列表和重启确认使用可滚动的深色面板。见[布局验证与真机待测项](docs/LAUNCHER-DISPLAY-CHECKS.md)。
+
+**0.7.0 性能浮层**。空闲时每 5 秒采样，检测到新帧后恢复每秒更新，以减少空闲时的浮层唤醒。
 
 **0.6.0 历史功能：系统版本、快捷窗口行与界面更新**
 
@@ -14,7 +18,7 @@
 - **真机数据**：登录后在系统设置前台三轮约 10 秒静置时，两个磁盘服务合计占用中位数从占满一个 CPU 核心的 94.28% 降到采样精度内 0.00%，进程仍在运行且可计时；这只说明两个服务不再持续占满一核，不代表整机省电或 FPS，详见 [docs/NOTES.md](docs/NOTES.md)。
 - **「窗口」快捷行**：macOS 会话下拉顶部中央短条打开控制栏，点「窗口」展开或收起动作行（窄屏可横向滑动）：切换应用 ⌘Tab、任务总览 ⌃↑、应用内切窗 ⌘ 加反引号、隐藏应用 ⌘H。点击前须松开全部实体键并取消锁存修饰键，否则会提示；锁存任一修饰键、开关软键盘、关闭控制栏、失焦或切走应用时自动收起。点控制栏上的 ⌘ 显示编辑行（全选/剪切/复制/粘贴/撤销/重做/查找/保存/全屏），与窗口行互斥。动作直接发送 HID，不受 ⌥↔⌘ 影响，按钮至少 48dp 并带涟漪，展开 150ms 淡入到位（系统关闭动画时直接显示）。⌘Tab、⌃↑ 依赖 macOS 系统默认快捷键，⌘ 加反引号、⌘H 及编辑行依赖应用默认快捷键，F11 显示桌面取决于 macOS 键盘设置；改键后按钮可能无效。
 - **控制台入口**：启动页顶部导航点「控制台」；macOS 会话中下拉顶部中央短条，在控制栏点「控制台」。主页提供性能与资源、显示连接状态（会话中）、返回启动页（会话中）、应用设置、检查更新、重启/关闭 macOS；子页按返回先回主页，主页按返回或关闭退出。选择「返回启动页」会收起控制栏，启动页显示「返回桌面」时可回到会话；macOS 会话按 Android 返回键先收起控制栏，再返回启动页。
-- **界面与动效**：启动页按宽高自适应（宽屏双栏、大屏加大间距、窄屏纵排），补上图标与 48dp 点击区，说明和版本目录弹窗按宽度适配。CoastView 为按需重绘的黄昏海岸矢量画面，无位图或动画循环。桌面显示可内联切换自适应与 3840 px，完整列表支持点选保存。运行中会分别显示当前桌面和下次启动的本机屏幕预估。启动页主内容淡入上移 230–270ms，主按钮按压缩放；控制台子页淡入上移 150ms，「窗口」行从上方 6dp 淡入落位 150ms；关闭系统动画时直接到终态，暂停或切走时取消复位。控制台提供刷新率上限、GPU 驱动偏好（只列可用项）及桌面调度中的性能核心优先、自适应帧调度（实验），更改重启 macOS 后生效。
+- **界面与动效**：启动页按宽高自适应（宽屏双栏、大屏加大间距、窄屏纵排），补上图标与 48dp 点击区，说明和版本目录弹窗按宽度适配。CoastView 为按需重绘的黄昏海岸矢量画面，无位图或动画循环。启动页主内容淡入上移 230–270ms，主按钮按压缩放。控制台子页淡入上移 150ms，「窗口」行从上方 6dp 淡入落位 150ms。关闭系统动画时直接到终态，暂停或切走时取消复位。控制台提供刷新率上限、GPU 驱动偏好（只列可用项）及桌面调度中的性能核心优先、自适应帧调度（实验），更改重启 macOS 后生效。
 - **本机构建**：0.6.0 由 `tools/native_runtime.py` 下载并校验固定 Orbit-1.46 源码，应用 `tools/patches/mac-apfs.patch`、`tools/patches/mac-version.patch` 与 `tools/patches/mac-26C91-install.patch` 后本机编译 `libikernel.so`、`libfwprep.so`；`tools/build.py` 通过 `app/MacTarget.java` 与 `tools/macos_target.py` 把 26C91 绑定到同一安装和下载流程，其余运行库与资源仍来自官方 iDroid v0.12.0，详见下方「从源码构建」。
 
 **0.5.2 会话返回与显示诊断**
@@ -74,7 +78,7 @@
 
 ## 开始使用
 
-1. 在 ARM64 Android 设备上全新安装请使用已公开的 [v0.5.1 预发布 APK](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，或按下方说明本地构建 0.6.0 源码；0.6.0 尚未公开发布，不能从 Releases 直接下载。打开应用，拖动空间预算滑块，默认 96 GiB。建议留出至少 70 GiB 的实际可用空间。升级前保存文档，使用相同签名直接覆盖安装，请勿卸载原版本。
+1. 在 ARM64 Android 设备上全新安装请使用已公开的 [v0.5.1 预发布 APK](https://github.com/jbp201/SlatePort/releases/tag/v0.5.1)，也可按下方说明本地构建尚未公开发布的 0.8.0 源码。打开应用，拖动空间预算滑块，默认 96 GiB。建议留出至少 70 GiB 的实际可用空间。升级前保存文档，使用相同签名直接覆盖安装，请勿卸载原版本。
 2. 选择「检查设备并安装」。确认有使用相关软件的权利后，按照向导核对 CPU、GPU、空间和子进程限制。应用不会自动更改开发者设置。
 3. 原系统向导可勾选自动下载，26C91 需在启动页手动确认单独准备；向导通过后只从 Apple 请求所选系统所需组件（26B131 约 13.7 GB，26C91 约 13.72 GB）。安装阶段按上游估算需约 65 GB 可用空间，另留 8 GiB 给 Android；下载需在开始时连接非计费 Wi-Fi，中途切换网络可能产生流量费用。保持供电并留在前台。若已经安装好，直接点「启动 macOS」。
 4. 首次进入登录窗口使用本地账户 `darwin`，初始密码同名，请立即修改。Apple 账户和 App Store 兼容仍在实验中，本环境没有硬件隔离，重要凭据请自行决定是否输入。应用数据、下载和本地文件都会随应用卸载而删除，另存的公共文件除外。
@@ -105,7 +109,7 @@ python tools/test.py
 
 `tools/test.py` 运行纯 JVM 策略用例，并在产物存在时检查 APK 结构、内嵌许可证、JNI 桥与原生库来源；可在命令后附加一个本地 Apple 公开目录 XML 路径（如 `python tools/test.py catalog.xml`）额外解析并打印 MacBookAir10,1 的目录版本。
 
-构建器下载经 SHA-256 校验的 iDroid v0.12.0 源码和官方 APK；稳定版另由 `tools/native_runtime.py` 下载并校验固定提交 `ef1b39e5a4d042cd524f1823180c2587aef50417` 的 Orbit-1.46 源码（SHA-256 校验，GPL-3.0-or-later），应用 `tools/patches/mac-apfs.patch`（参考 tiann/iDroid PR #4385 的 APFS 拓扑修复）、`tools/patches/mac-version.patch`（macOS 版本/构建号识别与首次登录偏好，不切换默认 27.2.1/26B131 目标）和 `tools/patches/mac-26C91-install.patch`（fwprep 的 26C91 独立暂存安装选择，默认 Mac 固件与设备身份不变），再在 `.cache/slate-native` 缓存下用 NDK、Go、CMake 和 Ninja 编译 `libikernel.so`、`libfwprep.so`。随后 `tools/build.py` 在 `build/` 按精确锚点变换上游源码、通过 `tools/macos_target.py` 绑定可选 26C91 目标、执行 `tools/shortcuts.py` 注入并叠加 `app/`（含 `MacTarget.java`），用 `aapt2`、`javac`、D8、`zipalign`、`apksigner` 打包；其余运行库与支持资源保持官方 v0.12.0。不会运行下载的 APK，应用本体不包含 macOS。产物为单一 `dist/SlatePort-v0.7.0.apk`，同时包含默认 26B131 与可选 26C91，不生成另包。本地构建使用 `.cache/local.p12` 签名密钥，请勿提交、外传或删除；所有公开版本使用同一签名，升级时请勿卸载原版本，跨签名不能直接覆盖安装。可选本地 beta 基线由 `SLATEPORT_BETA_DIR` 指定，默认稳定构建不启用；beta 路径不提供 26C91 独立系统入口，且未在 Y900 实机验证。
+构建器下载经 SHA-256 校验的 iDroid v0.12.0 源码和官方 APK；稳定版另由 `tools/native_runtime.py` 下载并校验固定提交 `ef1b39e5a4d042cd524f1823180c2587aef50417` 的 Orbit-1.46 源码（SHA-256 校验，GPL-3.0-or-later），应用 `tools/patches/mac-apfs.patch`（参考 tiann/iDroid PR #4385 的 APFS 拓扑修复）、`tools/patches/mac-version.patch`（macOS 版本/构建号识别与首次登录偏好，不切换默认 27.2.1/26B131 目标）和 `tools/patches/mac-26C91-install.patch`（fwprep 的 26C91 独立暂存安装选择，默认 Mac 固件与设备身份不变），再在 `.cache/slate-native` 缓存下用 NDK、Go、CMake 和 Ninja 编译 `libikernel.so`、`libfwprep.so`。随后 `tools/build.py` 在 `build/` 按精确锚点变换上游源码、通过 `tools/macos_target.py` 绑定可选 26C91 目标、执行 `tools/shortcuts.py` 注入并叠加 `app/`（含 `MacTarget.java`），用 `aapt2`、`javac`、D8、`zipalign`、`apksigner` 打包；其余运行库与支持资源保持官方 v0.12.0。不会运行下载的 APK，应用本体不包含 macOS。产物为单一 `dist/SlatePort-v0.8.0.apk`，同时包含默认 26B131 与可选 26C91，不生成另包。本地构建使用 `.cache/local.p12` 签名密钥，请勿提交、外传或删除；所有公开版本使用同一签名，升级时请勿卸载原版本，跨签名不能直接覆盖安装。可选本地 beta 基线由 `SLATEPORT_BETA_DIR` 指定，默认稳定构建不启用；beta 路径不提供 26C91 独立系统入口，且未在 Y900 实机验证。
 
 详见[架构、验证与限制](docs/NOTES.md)、[来源和许可](NOTICE.md)及 [GPL 许可](LICENSE)。这是独立项目，与 Apple、联想、Google 和 iDroid 团队没有隶属关系。macOS 受 [Apple 软件许可](https://www.apple.com/legal/sla/) 约束，通常仅授权在 Apple 品牌硬件上运行。能访问下载地址不等于取得许可。
 
