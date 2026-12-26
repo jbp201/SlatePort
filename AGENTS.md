@@ -7,7 +7,7 @@ SlatePort 是面向联想拯救者 Y900 13 的 Android 本地 macOS 环境，基
 
 - Android 包名：`io.github.jbp201.slateport`；启动页：`SlateActivity`；macOS 会话入口为上游 `MainActivity`。
 - 目标环境：默认 macOS 27.2.1（26B131，已验证且保留原系统），另提供可选 macOS 27.3.1（26C91）独立准备路径
-  （安装、首次登录和桌面启动未验证）；MacBookAir10,1；ARM64 Android 上由 `ikernel` 替代 XNU 运行 macOS 用户空间。
+  （当前状态见 `docs/NOTES.md`）；MacBookAir10,1；ARM64 Android 上由 `ikernel` 替代 XNU 运行 macOS 用户空间。
 - 当前唯一应用与源码版本为 `0.6.0`（versionCode `600`），27.2.1 与 27.3.1 共用同一包名、签名和版本；已在 Y900
   通过同签名保留数据覆盖安装，并在原有 macOS 27.2.1（26B131）4K 桌面登录验证；`0.6.0` 暂未公开 Release，
   已公开预发布仍为 `0.5.1`（versionCode `501`），最新正式 Release 仍为 `0.4.0`。
@@ -85,12 +85,14 @@ python tools/test.py
 - macOS 内 App Store 可加载首页推荐；Apple 账户可进入密码输入步骤。真实 Apple ID 登录完成、重启后会话保持、
   iCloud 同步、购买及下载安装尚未验证。当前环境没有 Secure Enclave 等价硬件隔离。
 - 系统版本入口与切换限制：启动页「系统版本」的「检查目录」只查询 Apple 目录；稳定版显示
-  「独立系统 · macOS 27.3.1」/「返回原系统 · macOS 27.2.1」，打开「选择 macOS 系统」。
+  「macOS 27.3.1 · 暂不可启动」或「返回原系统 · macOS 27.2.1」，打开「选择 macOS 系统」。
   「查看原版 IPSW」/整包下载只保存完整恢复镜像，不触发安装、升级或切换系统。两系统各有目录
   （26C91 为 `files/mac-26C91`）并共用应用空间预算；切换不覆盖原系统、不开始下载。运行 macOS 时须先保存工作
   并从控制台关闭 macOS；有下载、安装或应用解包任务时须先暂停或等待完成。
-- 26C91 可在同一应用内显式选择并单独准备，在线按需下载约 13.72 GB 组件；其安装、首次登录和桌面启动
-  尚未验证，以 `docs/NOTES.md` 实测为准，默认目标仍为已验证的 macOS 27.2.1（26B131）。
+- 26C91 可在同一应用内显式选择并单独准备：四组件约 13.72 GB 已在 Y900 下载、校验并解包，安装停在共享缓存
+  匹配、尚未登录或进入桌面；当前候选对无已核对专用配置的版本明确拒绝并保留已有下载与暂存，切回 27.2.1
+  已重新登录验证且空间预算恢复 96 GiB。默认目标仍为已验证的 macOS 27.2.1（26B131）。
+  详见 `docs/NOTES.md` 和 `docs/research/2026-12-26-macos-26C91.md`。
 
 ## 上游与参考资料
 
@@ -98,7 +100,7 @@ python tools/test.py
 - `upstream-idroid`：上游 main 浅克隆，最近核对 HEAD `a576161`（2026-12-25）。
 - `research\orbit-146-source`：下游 Orbit-1.46 完整源码（`ef1b39e5`），用于核对两个覆盖库的行为与诊断脚本。
 - tiann/iDroid PR #4385：APFS 修复参考，SlatePort 对应补丁为 `tools/patches/mac-apfs.patch`。
-- [docs/research/2026-12-26-macos-26C91.md](docs/research/2026-12-26-macos-26C91.md)：26C91 归档、补丁边界与待验证项。
+- [docs/research/2026-12-26-macos-26C91.md](docs/research/2026-12-26-macos-26C91.md)：26C91 归档、共享缓存匹配边界与待验证项。
 - [docs/NOTES.md](docs/NOTES.md)：各版本技术变更、构建哈希与真机验证记录。
 - [docs/HANDOVER.md](docs/HANDOVER.md)：当前项目状态、已知问题与后续技术验证点。
 - [docs/Y900-CHECKLIST.md](docs/Y900-CHECKLIST.md)：Y900 同签名覆盖、会话、界面和性能回归步骤。

@@ -103,7 +103,9 @@ def build(archive, *, test=False):
         fw = src / "tools/fwprep"
         if test:
             subprocess.run([GO, "test", "-run",
-                            "^Test(MacAPFSPhysicalStores|PrepareMacOSDataUmaskAndLaunchAgents)$", "."],
+                            "^Test(MacAPFSPhysicalStores|PrepareMacOSDataUmaskAndLaunchAgents|"
+                            "MacCachePatchProfileRequiresBuildAndUUID|UnsupportedMacCacheProfilePreservesBytes)$",
+                            "."],
                            check=True, cwd=fw, env=env)
         binary = work / "android"
         # Strip at link time so the build ID never hashes debug paths from the temporary tree.
