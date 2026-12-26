@@ -129,20 +129,16 @@ def downloads(s, sub):
         if (device == Device.MAC_LATEST && !MacTarget.matches(plan))
             throw new Failed("26C91 ZIP 成员、偏移或校验码与档案不符", false);
         return plan;""")
-    # Files fetched in this run already pass CRC before publication.
-    return sub(s, "    private long crc(File f) throws IOException {", """\
-    void verifyPrevious() throws IOException {
-        for (int i = 0; i < device.members.length; i++) {
-            File f = file(context, device.members[i]);
-            if (!f.exists()) continue;
-            status.phase = Phase.VERIFYING;
-            if (!java.nio.file.Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    || f.length() != Device.MAC_SIZE[i] || crc(f) != Device.MAC_CRC[i])
-                throw new IOException("26C91 已下载组件校验失败 " + f.getName());
-        }
+    # Classify every existing final file before removing only confirmed bad members.
+    s = sub(s, "    private long crc(File f) throws IOException {", """\
+    java.util.List<String> verifyPrevious() throws IOException {
+        status.phase = Phase.VERIFYING;
+        return MacFirmwareRecovery.removeCorrupt(dir(context), device.members,
+                Device.MAC_SIZE, Device.MAC_CRC, f -> crc(f));
     }
 
     private long crc(File f) throws IOException {""")
+    return s
 
 
 def service(s, sub):
@@ -173,7 +169,12 @@ def service(s, sub):
     return sub(s, "                    if (!FirmwareDownload.downloaded(this)) d.run();", """\
                     if (Device.MAC == Device.MAC_LATEST) {
                         try {
-                            d.verifyPrevious();
+                            java.util.List<String> repaired = d.verifyPrevious();
+                            if (!repaired.isEmpty()) {
+                                String message = "26C91 检测到损坏组件 " + String.join("、", repaired)
+                                        + "，已保留其它组件并单独续传。";
+                                main.post(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+                            }
                         } catch (IOException e) {
                             if (d.isStopped()) {
                                 FirmwareDownload.status.phase = FirmwareDownload.Phase.PAUSED;
@@ -254,6 +255,19 @@ def setup(s, sub):
                     ? "上次安装未完成。请点「清理未完成的安装」，确认后可继续安装或重新选择本地 IPSW。下载进度和原系统会保留。"
                     : "26C91 的系统目录已存在，未覆盖。请返回启动页选择原系统。", 15, AMBER);
             return;
+        }
+        if (DownloadService.localRunning()) {""")
+    s = sub(s, "        if (DownloadService.localRunning()) {", """\
+        if (device == Device.MAC_LATEST && !DownloadService.running()
+                && FirmwareDownload.status.phase == FirmwareDownload.Phase.FAILED) {
+            if (FirmwareDownload.status.error != null)
+                text(body, FirmwareDownload.status.error, 15, RED);
+            if (FirmwareDownload.status.error != null
+                    && FirmwareDownload.status.error.startsWith("26C91 ")
+                    && FirmwareDownload.downloaded(this)) {
+                text(body, "此组件当前无法安全替换，未清理下载目录或系统暂存。请检查提示中的组件名和文件状态后重试。", 14, GREY);
+                return;
+            }
         }
         if (DownloadService.localRunning()) {""")
     return sub(s, "        if (DownloadService.installing() || FirmwareDownload.downloaded(this) || DownloadService.localRunning()) {",
