@@ -131,7 +131,7 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   `SlateActivity`（CLEAR_TOP|SINGLE_TOP），macOS 会话留在后台；`MacControls` 键盘条在「剪贴板」后追加「控制台」chip，
   调用 `SlateConsole.show(Activity)`；`SlateActivity` 顶栏也新增「控制台」。控制台提供返回启动页、应用设置、
   性能与资源、重启 macOS（确认）、关闭 macOS（确认后 `Kernel.shutdownAll()`、关闭任务并结束进程，实测
-  `libikernel.so` 进程归零）、检查更新。视觉界面由 GPT 按 UI-001 重新设计。
+  `libikernel.so` 进程归零）、检查更新。控制台与性能面板采用统一的深色圆角界面。
 - **性能与资源**：读取 `ActivityManager.MemoryInfo` 显示总内存/可用/阈值，并说明默认动态共享 Android 全部可用内存、
   不设固定上限（Android LMK 回收）；显示并切换 `Gpu.RefreshMode`（自动/60/30；自动不加刷新率上限）、
   `Gpu.DriverMode`（AUTO/TURNIP/PANVK/SYSTEM）、`PerformanceOverlay.enabled/setEnabled`；
@@ -146,8 +146,8 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
   （`ACTION_VIEW` + application/vnd.android.package-archive + GRANT_READ_URI_PERMISSION）。`AndroidManifest.xml`
   通过 build.py 增加 `REQUEST_INSTALL_PACKAGES`。`SlateConsole` 提供手动检查，结果/失败以 Toast 显示并写入
   `SlatePortUpdate` 日志。
-- **验证（最终 0.4.0/400，含 GPT 重做的 UI）**：73 项 JVM 测试通过；APK 结构/签名/原生库/内嵌 NOTICE 0.4.0 检查通过；
-  连续两次构建同 SHA-256 `e32e72c80521c60359e2dc81513927ca4a829ef01e740c0260679ea5c154d381`。Y900 13 实机：`adb install -r` 成功覆盖；GPT 版控制台与性能面板截图 `research\v040_gpt_console.png`、`v040_gpt_perf.png`，性能浮层开关原位切换并恢复；老版功能验证覆盖控制台菜单、
+- **验证（最终 0.4.0/400，含重做后的控制台 UI）**：73 项 JVM 测试通过；APK 结构/签名/原生库/内嵌 NOTICE 0.4.0 检查通过；
+  连续两次构建同 SHA-256 `e32e72c80521c60359e2dc81513927ca4a829ef01e740c0260679ea5c154d381`。Y900 13 实机：`adb install -r` 成功覆盖；最终控制台与性能面板截图 `research\v040_console.png`、`research\v040_perf.png`，性能浮层开关原位切换并恢复；老版功能验证覆盖控制台菜单、
   性能与资源面板全部按钮可见；自动更新检查日志 `already latest 0.4.0`；macOS 运行中硬件返回键回到 `SlateActivity`
   且 `libikernel.so` 进程仍存活；顶部短条展开键盘条后「控制台」chip 打开控制台；「关闭 macOS」后内核进程数 0，
   重新打开应用正常；「重启 macOS」后重新进入 MainActivity 且内核进程恢复。更新下载/安装全流程待在发布 0.4.0 后用
@@ -181,31 +181,31 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - **Y900 13 实测**：`adb install -r` 从 v0.4.1 覆盖到试验版 v0.4.2/402 保留数据；启动 macOS 进入登录页，使用本地 `darwin` 账户登录成功；1920×1280 HiDPI 放大保持；App Store 自动恢复并正常显示探索页推荐内容。截图 `research/v042_boot1.png`、`research/v042_desktop1.png`。**真实 Apple ID 登录、iCloud Drive 同步、购买/下载安装仍待用户在晚些时候登录后验证**。
 - **发布**：tag `v0.4.2` → `25d9929`，GitHub prerelease id `497549464`；发布资产 APK、构建用引擎快照和校验文件的 GitHub digest 与本地 SHA-256 一致。
 
-## 0.4.3 GPT 启动页 UI-002（2026-12-26 凌晨）
+## 0.4.3 启动页 HiDPI 引导与布局优化（2026-12-26）
 
-- **来源与整合**：GPT 在 `E:\ai\21\SlatePort-night-ui` 分支 `ui/nightly-polish` 基于 48600f9 完成并本地提交 `153b13e`（仅改 `app/SlateActivity.java`，+61/-17）。大总管审查后合并进 main（`842a056`），只做集成验收；未修改 GPT 的视觉设计。
+- **实现**：提交 `153b13e`（基于 48600f9，仅改 `app/SlateActivity.java`，+61/-17），合并提交 `842a056`。
 - **内容**：① 桌面档 ≥3200 px（含原生 4K）时在桌面显示区域显示薄荷色半透明 HiDPI 提示卡：「选 1920×1280（默认），界面放大 2×，画面依然清晰。4K 下更大字号可选 1500×1000 或 1350×900。」非高分档隐藏；② 启动页留白、标题层级优化，状态标签「本机环境已就绪」加半透明底；③ 宽屏标题栏导航保持一行，窄屏/大字体（screenWidthDp < 420×fontScale）导航自动另起一行；④ 文案把「已用」明确为「应用已用」。
 - **构建**：`VERSION=0.4.3`、versionCode 403；NOTICE/README/AGENTS 同步。连续两次构建 SHA-256 `4a077e08bfb5d23e824bacae24531e77128cfbb52db1ca8234747ff05f187075`（35,143,567 字节）；73 项 JVM、APK 结构/通知/JNI/原生库来源检查通过。
-- **Y900 13 实机验收**：覆盖安装 v0.4.3/403 成功；启动页 3840×2560 布局完整，桌面显示区显示「原生像素 3840 × 2560 px，更改后重启 macOS 生效。」与 HiDPI 提示卡三行文字完整、不溢出、风格统一；截图 `research/v043_launcher.png`（缩略 `v043_launcher_small.png`）、UI 树另存 `uiautomator` 输出。底部旧版提示「系统内仅支持本地账户…」已过时，列入下一轮文案修正（UI-003）。GPT 已完成本地提交并尝试通过 DeepSeek Harness 桌面应用通知本会话。
-- **发布与设备状态**：已发布 tag `v0.4.3` → `a73bfb0`（GitHub prerelease id `497555569`，APK digest 与本地一致）。最终版已覆盖安装到 Y900；启动 macOS 并本地登录成功，1920×1280 HiDPI 保持，App Store 自动恢复并加载探索页（截图 `research/v043_desktop.png`），留给用户晚些输入真实 Apple ID。设备已设 10 分钟息屏，解锁码由用户会话内提供，不写入仓库。
-- **Apple 账户登录链路探测（00:38，未使用真实账号）**：在 v0.4.3 的 macOS「系统设置 → Apple 账户」输入非真实保留域名地址 `slateport.probe.20261226@example.com`，点击「继续」约 10 秒后，界面从邮箱输入页推进到「密码」输入框并显示可用「继续」按钮（截图 `research/v043_probe_typed.png`、`research/v043_probe_result1.png`）。没有输入任何密码或真实凭据，随后切走再返回 Apple 账户清空了测试邮件。结论：当前兼容引擎可完成账户标识第一阶段并进入密码步骤；这不等于真实账号验证/2FA/iCloud 会话可用，那些仍需用户晚些亲自登录验证。另误开的活动监视器截图 `research/v043_settings_front.png` 显示 `akd`、`cloudd`、`trustd` 等进程已在运行。
+- **Y900 13 实机验收**：覆盖安装 v0.4.3/403 成功；启动页 3840×2560 布局完整，桌面显示区显示「原生像素 3840 × 2560 px，更改后重启 macOS 生效。」与 HiDPI 提示卡三行文字完整、不溢出、风格统一；截图 `research/v043_launcher.png`（缩略 `v043_launcher_small.png`）、UI 树另存 `uiautomator` 输出。底部旧版提示「系统内仅支持本地账户…」已过时，在后续 0.4.4 中修正。
+- **发布与设备状态**：已发布 tag `v0.4.3` → `a73bfb0`（GitHub prerelease id `497555569`，APK digest 与本地一致）。最终版已覆盖安装到 Y900；启动 macOS 并本地登录成功，1920×1280 HiDPI 保持，App Store 自动恢复并加载探索页（截图 `research/v043_desktop.png`），停在 Apple 账户输入页等待真实账号验证。
+- **Apple 账户登录链路探测（00:38，未使用真实账号）**：在 v0.4.3 的 macOS「系统设置 → Apple 账户」输入非真实保留域名地址 `slateport.probe.20261226@example.com`，点击「继续」约 10 秒后，界面从邮箱输入页推进到「密码」输入框并显示可用「继续」按钮（截图 `research/v043_probe_typed.png`、`research/v043_probe_result1.png`）。没有输入任何密码或真实凭据，随后切走再返回 Apple 账户清空了测试邮件。结论：当前兼容引擎可完成账户标识第一阶段并进入密码步骤；这不等于真实账号验证/2FA/iCloud 会话可用，仍需真实账户登录验证。另活动监视器截图 `research/v043_settings_front.png` 显示 `akd`、`cloudd`、`trustd` 等进程已在运行。
 
-## 0.4.4 GPT UI-003：Apple 账户实验指引与过时文案修复（2026-12-26 凌晨）
+## 0.4.4 使用说明重做与 Apple 账户指引完善（2026-12-26）
 
-- **来源与整合**：GPT 在 `SlatePort-night-ui` 的 `ui/nightly-polish` 上提交 `8330c3f`（仅改 `app/SlateActivity.java` +50/-9），大总管审查合并 `8c79acd`，VERSION 升至 0.4.4/404。
+- **实现**：提交 `8330c3f`（仅改 `app/SlateActivity.java` +50/-9），合并提交 `8c79acd`，VERSION 升至 0.4.4/404。
 - **改动**：① `help()` 从系统默认灰底 AlertDialog 改为自绘深色圆角 `Dialog` + `ScrollView`，有标题「使用说明」与薄荷绿「关闭」；新增「Apple 账户（实验）」卡片：macOS「系统设置 → 登录 Apple 账户」或 App Store 左下角「登录」，原生 4K 选 1920×1280（默认），实测可开登录页与商店首页，真实账户/iCloud/购买下载待验证，桃色文字提醒自行决定重要凭据，并链接 `docs/NOTES.md`；保留本地登录说明、项目主页、iCloud 网页版链接。② 页脚改为「本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。」③ 首次安装提示「勿输入 Apple 账户」改为「Apple 账户为实验功能，详情见『使用说明』」。
-- **验证**：GPT 工作树内构建/测试通过（其构建 SHA-256 `0da467f7…` 因当时版本号/文档状态仅作本地检查）；大总管在最终 main 连续两次构建 SHA-256 `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`（35,143,567 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。
-- **发布与实机验收**：v0.4.4 提交 `1af4ec5`、tag `v0.4.4`、Release id `497573653`（APK digest 已核对）。最终 v0.4.5 直接 `adb install -r` 到 Y900 后启动：页脚已显示「本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。」；点右上「使用说明」弹出深色圆角面板，标题/关闭、「本地登录」、薄荷标题的「Apple 账户（实验）」卡片（含桃色待验证提示与查看记录链接）、「本地环境与存储」、底部「项目主页 ↗ / iCloud 网页版 ↗」全部清楚可见、无重复标题、无溢出，风格与启动页一致，验收通过。截图 `research/v045_launcher.png`、`research/v045_help.png`。GPT 本次完工后成功操作 DSH 桌面端在本会话发出通知「大总管：UI-003 已交付，请验收。提交 8330c3f」，自动通知通道验证成功；随即排队派发 UI-004。
+- **验证**：最终 main 连续两次构建 SHA-256 `719707a24e7ed2b11b8c6d1a760c7bb46637125a9ded6d3985b6690328fb5b64`（35,143,567 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。
+- **发布与实机验收**：v0.4.4 提交 `1af4ec5`、tag `v0.4.4`、Release id `497573653`（APK digest 已核对）。最终 v0.4.5 直接 `adb install -r` 到 Y900 后启动：页脚已显示「本地登录可用，Apple 账户和 App Store 兼容功能仍在实验中，验证范围有限。」；点右上「使用说明」弹出深色圆角面板，标题/关闭、「本地登录」、薄荷标题的「Apple 账户（实验）」卡片（含桃色待验证提示与查看记录链接）、「本地环境与存储」、底部「项目主页 ↗ / iCloud 网页版 ↗」全部清楚可见、无重复标题、无溢出，风格与启动页一致，验收通过。截图 `research/v045_launcher.png`、`research/v045_help.png`。
 
 ## 0.4.5 自动更新重试与纯文本更新说明（2026-12-26 凌晨）
 
 - **真实 OTA 测试暴露 Bug**：设备原装 v0.4.3/403，v0.4.4 发布后从控制台检查更新成功显示 `found v0.4.4 (SlatePort-v0.4.4.apk)`，点击「下载并安装」正确跳转 `ManageAppExternalSourcesActivity`；允许未知来源后返回，`DownloadManager [129]` 于 01:52:25 开始，01:52:30 因 GitHub 连接 `unexpected end of stream` 报 `HTTP_DATA_ERROR`，进入 `WAITING_TO_RETRY` 并重排 Job，但系统日志 `Job didn't exist in JobStore`，之后 1 分多钟无重试、目录 0 字节。旧 `SlateUpdater.poll` 对非 SUCCESS/非 FAILED 状态只无限轮询；同时旧弹窗把 Markdown `#`、`**`、反引号原样显示，影响阅读。
-- **实现（`app/SlateUpdater.java`）**：① `download()` 持久化 URL/资源名/显示名/页面并记录尝试次数与最后进度时间；② `poll()` 读取已下载字节，有进度刷新时间；状态 `STATUS_PAUSED` 8 秒无进展、`STATUS_PENDING` 15 秒、其他非成功状态 30 秒无进展，或状态直接 FAILED/行丢失时调用 `retryDownload()`；移除旧任务、清理残留文件后延迟重新入队，最多 24 次，记录 `SlatePortUpdate: download started id=… attempt=N`、`download retry N after …`、`download verified and installer opened for …`；③ `onResume()` 自动续接没有 download_id 但元数据尚在的中断任务；④ 成功后仍校验 GitHub digest 的 SHA-256 才打开安装器；⑤ `plainNotes()` 去掉 H1/Markdown 标记、列表转「• 」、链接保留文字，弹窗按纯文本显示。未改 UI 配色，更新弹窗视觉重做可继续交 GPT。
+- **实现（`app/SlateUpdater.java`）**：① `download()` 持久化 URL/资源名/显示名/页面并记录尝试次数与最后进度时间；② `poll()` 读取已下载字节，有进度刷新时间；状态 `STATUS_PAUSED` 8 秒无进展、`STATUS_PENDING` 15 秒、其他非成功状态 30 秒无进展，或状态直接 FAILED/行丢失时调用 `retryDownload()`；移除旧任务、清理残留文件后延迟重新入队，最多 24 次，记录 `SlatePortUpdate: download started id=… attempt=N`、`download retry N after …`、`download verified and installer opened for …`；③ `onResume()` 自动续接没有 download_id 但元数据尚在的中断任务；④ 成功后仍校验 GitHub digest 的 SHA-256 才打开安装器；⑤ `plainNotes()` 去掉 H1/Markdown 标记、列表转「• 」、链接保留文字，弹窗按纯文本显示。更新弹窗仍为系统默认样式，后续版本再重做视觉。
 - **验证**：最终 main 连续两次构建 SHA-256 `45659a0e22b6526d780efd97494eb87f912b94288411156b0147b3b13e95d0cd`（35,143,567 字节）；73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。真机更新验证见发布后记录。
 
-## 0.4.6 GPT UI-004：深色更新弹窗（2026-12-26 凌晨）
+## 0.4.6 深色更新弹窗（2026-12-26）
 
-- **来源与整合**：GPT 在 `SlatePort-night-ui` 的 `ui/nightly-polish` 基于 7f056b2 提交 `fd2d83e`（仅改 `app/SlateUpdater.java` +129/-6）。大总管审查合并 `05355b5`，确认只替换 `offer(Activity, Release)` 的呈现并新增 `dp/rounded/updateButton` 私有 helper；`download/retryDownload/poll/onResume/plainNotes`、prefs 键、下载 URL 校验与 SHA-256 校验全部保留。
+- **实现**：提交 `fd2d83e`（基于 7f056b2，仅改 `app/SlateUpdater.java` +129/-6），合并提交 `05355b5`。仅替换 `offer(Activity, Release)` 的呈现并新增 `dp/rounded/updateButton` 私有 helper；`download/retryDownload/poll/onResume/plainNotes`、prefs 键、下载 URL 校验与 SHA-256 校验全部保留。
 - **界面**：`Dialog(Theme_Material_Dialog_NoActionBar)` 深色圆角背景 `BG` 半径24dp；标题「SlatePort 更新」；版本对比「当前版本 X → vX」中新版本薄荷绿加粗放大1.5×；正文纯文本更新说明置于 `CARD` 圆角18dp 卡片，15sp/行距；ScrollView 高度上限420dp，标题/正文可滚动，底部「稍后」「下载并安装」按钮固定；主按钮薄荷绿底 `INK`字、次按钮 `CARD`底 `MUTED`字，带 Ripple；最大宽度520dp，窄屏边距自适应。实际呈现由真机截图验收。
 - **验证**：最终 main 连续两次构建 SHA-256 `4dea45152043ec54b9f9183b0944aec584bf9f1ad0d1a3f8543abfbb9f911110`（35,147,663 字节），73项 JVM 与 APK 结构/通知/JNI/原生库检查通过。自动更新真实升级测试见下条。
 
@@ -219,23 +219,23 @@ python tools/overlay_audit.py --variant beta E:\ai\21\research\beta-source.zip
 - 设备运行最终 v0.4.5/405，启动后由控制台手动检查，日志 `found v0.4.6 (SlatePort-v0.4.6.apk)`。系统权限已允许，`SlatePortUpdate: download started id=131 attempt=1`。旧 v0.4.3 留下的 orphan pending 仍在写 `SlatePort-v0.4.4.apk`，使 id131/132 排队 `status=2 bytes=0`；新 watchdog 分别30秒日志 `download retry 1 after status=2 bytes=0 no progress for 30102ms`→`download started id=132 attempt=2`，`retry 2 after …30180ms`→`id=133 attempt=3`。这不是网络断线导致，但验证了重试/重新入队/尝试计数真实生效。
 - 清除遗留 provider（`am force-stop com.android.providers.downloads`）后，id133 于02:17:52启动并正确创建 `SlatePort-v0.4.6.apk`；真实字节从02:18的2.5MB、02:20的12.9MB、02:21的20.9MB、02:23的31.5MB增长到02:24完成（约100KB/s）。02:24:03日志 `SlatePortUpdate: download verified and installer opened for v0.4.6`，顶部变为 `com.android.packageinstaller/.PackageInstallerActivityExtra`。
 - ZUI 安装器显示「SlatePort(0.4.6)将替换当前版本，会保存所有以前的用户数据。」第一次点「直接安装」进入「未申请新的权限」确认页，第二次点「直接安装」后 `InstallInstallingExtra`，最终 `InstallSuccessExtra`。`dumpsys package`：versionCode=406、versionName=0.4.6、lastUpdateTime=2026-12-26 02:25:00。截图 `research/v046_installed.png`。点「打开」启动新版本，自动检查日志 `found v0.4.7`，说明安装后进程重启与新版本生效。**结论：真实发现→DownloadManager下载→重试→SHA-256校验→系统安装器两次确认→覆盖升级→新版本启动，全链路打通（无卸载、数据保留）。** 发现旧 pending 残留根因，已在 v0.4.7代码修复，待下一版真机验证该修复。
-- **v0.4.7 候选撤回**：首次看到 GPT 深色弹窗（`research/v047_dark_update.png`）时，标题/版本绿色高亮/说明卡片正常，但底部「稍后」「下载并安装」两个Button高度仅1px（uiautomator bounds `[1330,1821][1740,1822]`、`[1770,1821][2510,1822]`），文字不可见，主按钮背景也看不到。不能对外保留此构建：已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`；代码修复交 GPT，随后以新版本号重新发布。v0.4.6（旧系统弹窗，功能正常）保持最高可用预发布。
+- **v0.4.7 候选撤回**：首次启用新版深色弹窗（`research/v047_dark_update.png`）时，标题/版本绿色高亮/说明卡片正常，但底部「稍后」「下载并安装」两个Button高度仅1px（uiautomator bounds `[1330,1821][1740,1822]`、`[1770,1821][2510,1822]`），文字不可见，主按钮背景也看不到。该构建未对外保留：已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`，随后以修复后的新版本号重新发布。v0.4.6（旧系统弹窗，功能正常）保持最高可用预发布。
 
 ## 0.4.9 深色更新弹窗按钮修复与最终发布候选（2026-12-26 凌晨）
 
-- **v0.4.7 候选撤回**：实机发现 GPT UI-004 深色弹窗底部按钮高度1px不可见，已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`。该版本不对外提供。
-- **修复**：大总管直接在大总管主工作树 `SlateUpdater.offer()` 把底部按钮 LayoutParams 高度由 `MATCH_PARENT` 改为固定 `dp(50)`（actionHeight），保留 GPT 的深色圆角、薄荷绿标题与卡片视觉。另在 `plainNotes()` 过滤含64位十六进制摘要的行及「下载/校验值」小标题，弹窗不再出现跨行乱码似的长哈希，校验仍由安装前 SHA-256 强制完成。包含 v0.4.7 加入的 `onResume()` 旧 pending/中断任务版本比较清理。v0.4.8/408 作为内部真机验收版本（未发布 GitHub Release）；最终对外版本为 v0.4.9/409。
+- **v0.4.7 候选撤回**：实机发现新版深色弹窗底部按钮高度1px不可见，已删除 GitHub Release `497600416`、远端/本地 tag `v0.4.7`。该版本不对外提供。
+- **修复**：在 `SlateUpdater.offer()` 把底部按钮 LayoutParams 高度由 `MATCH_PARENT` 改为固定 `dp(50)`（actionHeight），保留深色圆角、薄荷绿标题与卡片视觉。另在 `plainNotes()` 过滤含64位十六进制摘要的行及「下载/校验值」小标题，弹窗不再出现跨行乱码似的长哈希，校验仍由安装前 SHA-256 强制完成。包含 v0.4.7 加入的 `onResume()` 旧 pending/中断任务版本比较清理。v0.4.8/408 作为内部真机验收版本（未发布 GitHub Release）；最终对外版本为 v0.4.9/409。
 - **验证**：最终 main 连续两次构建 SHA-256 `2fdbc111f16f1fd91428d6a3fdcac6b125fc9acb0f74d638a7b954629e54698a`（35,147,663 字节），73 项 JVM 与 APK 结构/通知/JNI/原生库检查通过。
 - **真机验收与 OTA**：把内部候选 v0.4.8/408 直接安装到 Y900（kill 旧进程但保留数据），启动后自动检查 `already latest 0.4.8`。v0.4.9 GitHub prerelease id `497607342` 创建后控制台手动检查：`found v0.4.9 (SlatePort-v0.4.9.apk)`。实机截图 `research/v049_dark_dialog_fixed.png`：深色圆角面板、标题「SlatePort 更新」、「当前版本 0.4.8 → v0.4.9」绿色高亮、说明卡片可滚动、底部两按钮文字与薄荷绿底色清楚可见；uiautomator 实测 `稍后 [1330,1795][1740,1920]`、`下载并安装 [1770,1795][2510,1920]`（高125px=50dp），均可点击。说明较长时内容在滚动区底部自然截断，可上滑阅读，不影响按钮。
-- 点击薄荷绿「下载并安装」：`download started id=134 attempt=1`，正确创建 `SlatePort-v0.4.9.apk`，进度从02:32:51启动到02:33:47完成约56秒，全程无 retry（网络此次正常）；日志 `download verified and installer opened for v0.4.9`，ZUI 安装器 `SlatePort(0.4.9)将替换当前版本，会保存所有以前的用户数据。` 两次确认后，Google Play 保护机制弹出「建议进行应用扫描」，选择「扫描应用」后结果「此应用看起来很安全」，点「安装」→ `InstallSuccessExtra`。`dumpsys package`：versionCode=409、versionName=0.4.9、lastUpdateTime=2026-12-26 02:35:31。点打开后日志 `already latest 0.4.9`，随后启动 macOS、本地 darwin 登录成功，设备最终停留在 v0.4.9 的 Apple 账户登录页（`research/v049_apple_final.png`）。**自动更新：发现→可信下载→SHA-256校验→系统安装器→覆盖升级→新版本启动，完整通过；重试分支在同日 v0.4.5→v0.4.6 过程中已真机触发验证。** 用户真实 Apple ID 仍未登录，留待用户本人输入。
+- 点击薄荷绿「下载并安装」：`download started id=134 attempt=1`，正确创建 `SlatePort-v0.4.9.apk`，进度从02:32:51启动到02:33:47完成约56秒，全程无 retry（网络此次正常）；日志 `download verified and installer opened for v0.4.9`，ZUI 安装器 `SlatePort(0.4.9)将替换当前版本，会保存所有以前的用户数据。` 两次确认后，Google Play 保护机制弹出「建议进行应用扫描」，选择「扫描应用」后结果「此应用看起来很安全」，点「安装」→ `InstallSuccessExtra`。`dumpsys package`：versionCode=409、versionName=0.4.9、lastUpdateTime=2026-12-26 02:35:31。点打开后日志 `already latest 0.4.9`，随后启动 macOS、本地 darwin 登录成功，设备最终停留在 v0.4.9 的 Apple 账户登录页（`research/v049_apple_final.png`）。**自动更新：发现→可信下载→SHA-256校验→系统安装器→覆盖升级→新版本启动，完整通过；重试分支在同日 v0.4.5→v0.4.6 过程中已真机触发验证。** 真实 Apple ID 仍未登录，留待真实凭据验证。
 
 ## 0.5.1 更新弹窗可访问性与旧安装包清理（2026-12-26 凌晨）
 
-- **GPT 修复并入**：GPT 针对真机按钮塌陷提交 `c162541`：按钮改用 `WRAP_CONTENT`（保留 minHeight 50dp/padding 可随大字体文档增高）、`actions.setBaselineAligned(false)`、去掉中间占位 View 改用 `setMarginStart(dp(12))`；说明 TextView 设 `BREAK_STRATEGY_SIMPLE` 与 `HYPHENATION_FREQUENCY_NONE`，改善长说明与英文摘要断行。大总管手工并入 main（主树已有自己的固定50dp热修与摘要过滤）。
+- **按钮高度自适应**：提交 `c162541` 将按钮改用 `WRAP_CONTENT`（保留 minHeight 50dp/padding 可随大字体文档增高）、`actions.setBaselineAligned(false)`、去掉中间占位 View 改用 `setMarginStart(dp(12))`；说明 TextView 设 `BREAK_STRATEGY_SIMPLE` 与 `HYPHENATION_FREQUENCY_NONE`，改善长说明与英文摘要断行。与摘要过滤及固定高度热修整合后进入 v0.5.0 内部候选。
 - **旧包清理**：`SlateUpdater.pruneOldPackages(dir, keep)` 只遍历应用私有外部下载目录，删除以 `SlatePort-` 开头且 `.apk` 结尾的旧文件；`download()` 保留当前目标，`onResume()` 在没有活动下载且没有待续传元数据时清理全部旧包并记录 `removed old update package …`。v0.5.0 内部候选（versionCode500）在 Y900 实机首次启动日志：`removed old update package SlatePort-v0.4.4.apk`、`…v0.4.6.apk`、`…v0.4.9.apk`，随后目录为空，`already latest 0.5.0`，清理真机验证通过。
 - **弹窗说明过滤**：`plainNotes()` 在遇到 Markdown 「下载」或「校验值」小标题时停止收集后续行，更新弹窗仅显示更新内容；`v0.5.1` 发布说明据此不再包含尾部下载说明。
 - **验证**：最终 main 连续两次构建 SHA-256 `b3a72b6ed83e115ee1d01f25c22cdbf736b68fe9ab497bb31edf4969960eb54f`（35,147,663 字节），73项 JVM 与 APK结构/通知/JNI/原生库检查通过。
-- **发布与真机验收**：v0.5.0 内部候选（code500）直接安装后日志确实删除 `SlatePort-v0.4.4.apk`、`v0.4.6.apk`、`v0.4.9.apk` 三个旧包，目录清空。发布 v0.5.1 提交 `617a36a`、tag `v0.5.1`、GitHub prerelease id `497619728`（APK digest `sha256:b3a72b6e…eb54f`，SHA256SUMS 已核对）。设备 v0.5.0 控制台检查 `found v0.5.1` 后实机截图 `research/v051_dialog.png`：深色圆角弹窗、绿色 v0.5.1、说明完整无截断，GPT WRAP_CONTENT 方案的「稍后」「下载并安装」两按钮 uiautomator 实际高度125px、文字与薄荷绿底色清楚（按钮 bounds `[1330,1759][1740,1884]`、`[1770,1759][2510,1884]`），实机验收通过。点击薄荷绿按钮：`download started id=135 attempt=1`，02:48:30启动→02:48:49 `download verified and installer opened for v0.5.1`（约19秒无重试）；ZUI两次确认→Play Protect扫描「此应用看起来很安全」→安装完成；02:50:08更新，`versionCode=501, versionName=0.5.1`。点打开后日志 `removed old update package SlatePort-v0.5.1.apk`、`already latest 0.5.1`，私有下载目录为空。随后启动macOS、本地darwin登录成功，设备停v0.5.1 Apple账户登录页 `research/v051_apple_ready.png`。真实Apple ID仍未登录，等用户本人。
+- **发布与真机验收**：v0.5.0 内部候选（code500）直接安装后日志确实删除 `SlatePort-v0.4.4.apk`、`v0.4.6.apk`、`v0.4.9.apk` 三个旧包，目录清空。发布 v0.5.1 提交 `617a36a`、tag `v0.5.1`、GitHub prerelease id `497619728`（APK digest `sha256:b3a72b6e…eb54f`，SHA256SUMS 已核对）。设备 v0.5.0 控制台检查 `found v0.5.1` 后实机截图 `research/v051_dialog.png`：深色圆角弹窗、绿色 v0.5.1、说明完整无截断，`WRAP_CONTENT` 自适应方案的「稍后」「下载并安装」两按钮 uiautomator 实际高度125px、文字与薄荷绿底色清楚（按钮 bounds `[1330,1759][1740,1884]`、`[1770,1759][2510,1884]`），实机验收通过。点击薄荷绿按钮：`download started id=135 attempt=1`，02:48:30启动→02:48:49 `download verified and installer opened for v0.5.1`（约19秒无重试）；ZUI两次确认→Play Protect扫描「此应用看起来很安全」→安装完成；02:50:08更新，`versionCode=501, versionName=0.5.1`。点打开后日志 `removed old update package SlatePort-v0.5.1.apk`、`already latest 0.5.1`，私有下载目录为空。随后启动macOS、本地darwin登录成功，设备停 v0.5.1 Apple 账户登录页 `research/v051_apple_ready.png`。真实 Apple ID 仍未登录，待真实凭据验证。
 
 ## ChatGPT Mac 版
 
