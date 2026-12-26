@@ -12,6 +12,8 @@ VERSION = build.VERSION
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
+subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests",
+                "-p", "test_macos_profile.py"], check=True)
 with tempfile.TemporaryDirectory() as classes:
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-d", classes,
                     "app/Catalog.java", "app/Plan.java", "app/PenButtons.java", "app/MacDefaults.java",
