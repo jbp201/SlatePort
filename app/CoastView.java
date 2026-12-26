@@ -11,6 +11,7 @@ final class CoastView extends View {
     static final int SHORE = 0xff10242f;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final Picture coast = new Picture();
 
     CoastView(Context c) { super(c); }
 
@@ -29,9 +30,18 @@ final class CoastView extends View {
         pen.setShader(null);
     }
 
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        if (w == 0 || h == 0) return;
+        drawCoast(coast.beginRecording(w, h), w / 800f, h / 600f);
+        coast.endRecording();
+    }
+
     @Override protected void onDraw(Canvas c) {
-        super.onDraw(c);
-        float sx = getWidth() / 800f, sy = getHeight() / 600f;
+        if (getWidth() > 0 && getHeight() > 0) c.drawPicture(coast);
+    }
+
+    private void drawCoast(Canvas c, float sx, float sy) {
         // Stretch the coastline to the frame, keeping the sun and beacon in proportion.
         float unit = Math.min(sx, sy);
         c.scale(sx, sy);

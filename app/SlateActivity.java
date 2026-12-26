@@ -23,15 +23,17 @@ public final class SlateActivity extends Activity {
         MINT=0xff8ae1c4, PEACH=0xffffbf94, INK=0xff0a302c;
     private static final String CACHE_MISMATCH = "当前运行库与系统共享缓存不匹配。";
     private SharedPreferences prefs;
-    private TextView freeText, storage, projection, versionNote, state, detail, controls, primary, profile;
-    private LinearLayout body, hardware, displayInfo, scaleGuide, actions;
+    private TextView freeText, storage, projection, versionNote, state, detail, primary, profile;
+    private LinearLayout body, hardware, scaleGuide, actions;
     private View dockDivider;
-    private TextView scaleAdvice, displayHint, versionCheck;
+    private TextView scaleAdvice, displayHint, activeDisplay, versionCheck;
+    private RadioButton adaptiveDisplay, highResolutionDisplay;
     private TextView cacheUuidButton;
     private SeekBar budget;
     private CheckBox auto;
-    private boolean wide, spacious, stack, installed, macRunning;
+    private boolean wide, spacious, stack, installed;
     private boolean trial;
+    private String runningPanel;
     private int resumeId;
     private Dialog infoPanel;
     private TabletInput input;
@@ -50,14 +52,18 @@ public final class SlateActivity extends Activity {
         if(row) l.setGravity(Gravity.CENTER_VERTICAL); return l;
     }
     private TextView label(String value, int sp, int color, boolean bold) {
-        TextView t=new TextView(this);
+        return styleLabel(new TextView(this), value, sp, color, bold);
+    }
+    private <T extends TextView> T styleLabel(T t, String value, int sp, int color, boolean bold) {
         t.setText(value); t.setTextSize(sp); t.setTextColor(color); t.setIncludeFontPadding(false);
         t.setLineSpacing(dp(2),1f); t.setGravity(Gravity.CENTER_VERTICAL);
         t.setTypeface(Typeface.create("sans-serif"+(bold?"-medium":""),Typeface.NORMAL));
         return t;
     }
     private TextView action(String title,int color,View.OnClickListener tap) {
-        TextView t=label(title,spacious?16:14,color,true);
+        Button t=styleLabel(new Button(this, null, 0), title, spacious?16:14, color, true);
+        t.setAllCaps(false);
+        t.setStateListAnimator(null);
         t.setMinWidth(dp(48)); t.setMinHeight(dp(48)); t.setGravity(Gravity.CENTER);
         t.setPadding(dp(spacious?16:10),dp(9),dp(spacious?16:10),dp(9));
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x387adaba),shape(0x158ae1c4,13),null));
@@ -114,7 +120,7 @@ public final class SlateActivity extends Activity {
     }
 
     private void updateScaleGuide(int selectedWidth, boolean native4K) {
-        boolean showGuide = selectedWidth >= 3200;
+        boolean showGuide = !trial && selectedWidth >= 3200;
         scaleGuide.setVisibility(showGuide ? View.VISIBLE : View.GONE);
         if (!showGuide) return;
 
@@ -125,26 +131,74 @@ public final class SlateActivity extends Activity {
     private void sheet(String title, String body) {
         new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("知道了",null).show();
     }
-    private void controls() {
-        int[] dm=Device.macLocalDisplayMetrics(this);
-        int chosen=savedWidth();
-        String[] modes=new String[Plan.WIDTHS.length+1];
-        modes[0]="自适应   ·   最高 1920 px（按温度与电量）";
-        int checked=0;
-        for(int i=0;i<Plan.WIDTHS.length;i++){
-            int width=Plan.WIDTHS[i];
-            int[] g=MacDesktop.resolveLocalGeometry(width,dm[0],dm[1],dm[2]);
-            modes[i+1]=(width==Plan.NATIVE_WIDTH?"原生 4K   ·   ":"")+g[0]+" × "+g[1];
-            if(width==chosen) checked=i+1;
+    private RadioButton displayOption(String title, boolean checked) {
+        RadioButton option = styleLabel(new RadioButton(this), title, spacious ? 16 : 14, FG, true);
+        option.setMinHeight(dp(48));
+        option.setMinWidth(dp(48));
+        option.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        ColorStateList tint = new ColorStateList(states, new int[]{MINT, MUTED});
+        option.setButtonTintList(tint);
+        option.setTextColor(new ColorStateList(states, new int[]{MINT, FG}));
+        GradientDrawable fill = shape(CARD, 12);
+        fill.setColor(new ColorStateList(states, new int[]{0xff21483f, 0xff1b313a}));
+        option.setBackground(new RippleDrawable(ColorStateList.valueOf(0x428ae1c4), fill, null));
+        option.setChecked(checked);
+        return option;
+    }
+
+    private void showResolutions() {
+        int[] dm = Device.macLocalDisplayMetrics(this);
+        int chosen = savedWidth();
+        LinearLayout content = group(false);
+        Dialog dialog = panel("桌面分辨率", panelWidth(552), content);
+        add(content, label(trial ? "设置仅为独立系统保存。此系统暂不可启动。"
+                : "点选即保存本机屏幕的分辨率。运行中的桌面会保留当前画面。",
+                15, trial ? PEACH : MUTED, false), 0);
+        RadioGroup choices = new RadioGroup(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        add(content, choices, 14);
+        addResolution(choices, "自适应 · 最高 1920 px", 0, chosen, dialog);
+        for (int width : Plan.WIDTHS) {
+            int[] geometry = MacDesktop.resolveLocalGeometry(width, dm[0], dm[1], dm[2]);
+            String title = displayMode(width, geometry);
+            if (geometry[0] != width) title += " · 本机 " + pixelSize(geometry);
+            addResolution(choices, title, width, chosen, dialog);
         }
-        new AlertDialog.Builder(this).setTitle("桌面分辨率（macOS 画面）")
-            .setSingleChoiceItems(modes,checked,(d,i)->{
-                int width=i==0?0:Plan.WIDTHS[i-1];
-                prefs.edit().putInt(displayKey("resolution"), width).remove(displayKey("mode")).apply();
-                Device.MacResolutionCap.fromMaxWidth(width==0?adaptiveWidth():width).save(this);
-                refreshPlan(); d.dismiss();
-                if (width != chosen) enter(displayInfo, 6, 160);
-            }).setNegativeButton("取消",null).show();
+        dialog.show();
+    }
+
+    private void addResolution(RadioGroup choices, String title, int width, int chosen, Dialog dialog) {
+        RadioButton row = displayOption(title, false);
+        row.setId(View.generateViewId());
+        row.setOnClickListener(v -> {
+            selectResolution(width);
+            dialog.dismiss();
+        });
+        RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(-1, -2);
+        if (choices.getChildCount() > 0) params.topMargin = dp(6);
+        choices.addView(row, params);
+        if (width == chosen) choices.check(row.getId());
+    }
+
+    private void selectResolution(int width) {
+        prefs.edit().putInt(displayKey("resolution"), width).remove(displayKey("mode")).apply();
+        Device.MacResolutionCap.fromMaxWidth(width == 0 ? adaptiveWidth() : width).save(this);
+        refreshPlan();
+    }
+
+    private static boolean native4K(int[] geometry) {
+        return geometry[0] == Plan.NATIVE_WIDTH && geometry[1] == 2560;
+    }
+
+    private static String pixelSize(int[] geometry) {
+        return geometry[0] + " × " + geometry[1] + " px";
+    }
+
+    private static String displayMode(int width, int[] geometry) {
+        if (width == 0) return "自适应";
+        if (native4K(geometry)) return "原生 4K · " + pixelSize(geometry);
+        return geometry[0] == width ? pixelSize(geometry) : width + " px 上限";
     }
     private static String displayKey(String name) {
         String build = MacTarget.current();
@@ -169,13 +223,9 @@ public final class SlateActivity extends Activity {
         int width=savedWidth();
         return width>0?width:adaptiveWidth();
     }
-    private String resolutionName() {
-        int width=savedWidth();
-        return width==0?"自适应":width==Plan.NATIVE_WIDTH?"原生 4K":width+" px";
-    }
-
     private int panelWidth(int limit) {
-        return Math.min(limit, getResources().getConfiguration().screenWidthDp - 32);
+        int screen = getResources().getConfiguration().screenWidthDp;
+        return Math.min(limit, screen - (screen >= 360 ? 32 : 16));
     }
 
     private Dialog panel(String title, int width, LinearLayout content) {
@@ -185,23 +235,33 @@ public final class SlateActivity extends Activity {
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(shape(BG, 24));
         window.setDimAmount(0.56f);
+        if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0);
+        dialog.setContentView(panelLayout(title, content, v -> dialog.dismiss()));
+        window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
+        infoPanel = dialog;
+        dialog.setOnDismissListener(d -> { if (infoPanel == dialog) infoPanel = null; });
+        return dialog;
+    }
 
+    private LinearLayout panelLayout(String title, LinearLayout content, View.OnClickListener close) {
         LinearLayout sheet = group(false);
         int inset = dp(wide ? 24 : 16);
         sheet.setPadding(inset, dp(12), inset, dp(12));
         LinearLayout header = group(true);
-        flex(header, label(title, 21, FG, true));
-        header.addView(action("关闭", MINT, v -> dialog.dismiss()));
+        TextView heading = label(title, 21, FG, true);
+        heading.setAccessibilityHeading(true);
+        flex(header, heading);
+        header.addView(new Space(this), dp(12), 1);
+        header.addView(action("关闭", MINT, close));
         add(sheet, header, 0);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(0, 0, 0, dp(4));
         scroll.addView(content, -1, -2);
-        add(sheet, scroll, 10);
-        dialog.setContentView(sheet);
-        window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
-        infoPanel = dialog;
-        dialog.setOnDismissListener(d -> infoPanel = null);
-        return dialog;
+        // WRAP_CONTENT uses only the height left after measuring the header.
+        add(sheet, scroll, 12);
+        return sheet;
     }
 
     private void help() {
@@ -259,24 +319,38 @@ public final class SlateActivity extends Activity {
         return header;
     }
 
-    private LinearLayout desktop() {
-        LinearLayout hero = group(false);
-        hero.setBackground(shape(CoastView.SHORE, 24));
-        hero.setClipToOutline(true);
-        int inset = dp(spacious ? 34 : 20);
-        FrameLayout landscape = new FrameLayout(this);
-        landscape.addView(new CoastView(this), -1, -1);
+    private FrameLayout coastFrame(int inset) {
+        CoastView coast = new CoastView(this);
+        FrameLayout landscape = new FrameLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, heightSpec);
+                // The caption determines the intrinsic height. Size the drawing to the
+                // final frame even when its only MATCH_PARENT child was measured at zero.
+                coast.measure(MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+            }
+        };
+        landscape.setMinimumHeight(dp(wide ? 300 : 228));
+        landscape.addView(coast, -1, -1);
         LinearLayout title = group(false);
-        title.setPadding(inset, inset, inset, dp(72));
+        title.setPadding(inset, inset, inset, dp(wide ? 72 : 44));
         title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x30091e29, 0x85091e29, 0x99091e29, 0x00091e29}));
         add(title, label("macOS " + Device.MAC.version, spacious ? 46 : wide ? 36 : 30, FG, true), 0);
         add(title, label("MacBook Air  ·  " + Device.MAC.build + (trial ? "  /  独立系统 · 暂不可启动" : "  /  原系统"),
                 spacious ? 17 : 14, 0xffd1e1e3, false), 8);
         FrameLayout.LayoutParams caption = new FrameLayout.LayoutParams(-1, -2);
-        caption.bottomMargin = dp(wide ? 110 : 88);
+        caption.bottomMargin = dp(wide ? 110 : 56);
         landscape.addView(title, caption);
-        hero.addView(landscape, new LinearLayout.LayoutParams(-1, -2, 1));
+        return landscape;
+    }
+
+    private LinearLayout desktop() {
+        LinearLayout hero = group(false);
+        hero.setBackground(shape(CoastView.SHORE, 24));
+        hero.setClipToOutline(true);
+        int inset = dp(spacious ? 34 : 20);
+        hero.addView(coastFrame(inset), new LinearLayout.LayoutParams(-1, -2, 1));
 
         LinearLayout dock = group(false);
         dock.setPadding(inset, dp(6), inset, dp(spacious ? 28 : 18));
@@ -339,7 +413,10 @@ public final class SlateActivity extends Activity {
         TextView heading = label(title, spacious ? 20 : 18, FG, true);
         heading.setCompoundDrawablesRelative(icon(resource, MINT, 25), null, null, null);
         heading.setCompoundDrawablePadding(dp(10));
-        if (stack) {
+        heading.setAccessibilityHeading(true);
+        if (value == null) {
+            add(card, heading, 0);
+        } else if (stack) {
             add(card, heading, 0);
             add(card, value, 10);
         } else {
@@ -364,6 +441,35 @@ public final class SlateActivity extends Activity {
 
     private LinearLayout options() {
         LinearLayout options = group(false);
+        int size = spacious ? 16 : 14;
+        LinearLayout display = section(options, "桌面显示", R.drawable.ic_ui_home_desktop, null);
+        display.setGravity(Gravity.TOP);
+        add(display, label(trial ? "独立系统 · 暂不可启动" : "本机屏幕 · 下次启动预估",
+                size, trial ? PEACH : MUTED, true), 12);
+        profile = label("", spacious ? 26 : 22, FG, true);
+        profile.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(display, profile, 4);
+        displayHint = label("", size, MUTED, false);
+        add(display, displayHint, 4);
+        activeDisplay = label("", size, MUTED, false);
+        add(display, activeDisplay, 8);
+
+        adaptiveDisplay = displayOption("自适应", false);
+        adaptiveDisplay.setOnClickListener(v -> selectResolution(0));
+        int[] dm = Device.macLocalDisplayMetrics(this);
+        int[] largest = MacDesktop.resolveLocalGeometry(Plan.NATIVE_WIDTH, dm[0], dm[1], dm[2]);
+        highResolutionDisplay = displayOption(native4K(largest) ? "原生 4K" : "3840 px", false);
+        highResolutionDisplay.setOnClickListener(v -> selectResolution(Plan.NATIVE_WIDTH));
+        LinearLayout presets = group(!stack);
+        buttons(presets, false, adaptiveDisplay, highResolutionDisplay);
+        add(display, presets, 12);
+        TextView resolutions = action("全部分辨率", MINT, v -> showResolutions());
+        resolutions.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        resolutions.setCompoundDrawablesRelative(null, null, icon(R.drawable.ic_ui_chevron, MINT, 20), null);
+        resolutions.setCompoundDrawablePadding(dp(8));
+        add(display, resolutions, 6);
+        addScaleGuide(display);
+
         storage = label("", spacious ? 26 : 22, MINT, true);
         LinearLayout space = section(options, "空间预算", R.drawable.ic_ui_home_hardware, storage);
         budget = new SeekBar(this);
@@ -387,23 +493,10 @@ public final class SlateActivity extends Activity {
                 refreshBudget();
             }
         });
-        int size = spacious ? 16 : 14;
         freeText = label("", size, FG, false);
         add(space, freeText, 12);
         projection = label("", size, MUTED, false);
         add(space, projection, 7);
-
-        controls = action("", MINT, v -> controls());
-        controls.setCompoundDrawablesRelative(null, null, icon(R.drawable.ic_ui_chevron, MINT, 20), null);
-        controls.setCompoundDrawablePadding(dp(4));
-        LinearLayout display = section(options, "桌面显示", R.drawable.ic_ui_home_desktop, controls);
-        displayInfo = group(false);
-        profile = label("", size, FG, false);
-        add(displayInfo, profile, 0);
-        displayHint = label("", size, MUTED, false);
-        add(displayInfo, displayHint, 7);
-        addScaleGuide(displayInfo);
-        add(display, displayInfo, 8);
 
         versionCheck = action("检查目录", MINT, v -> checkVersion());
         LinearLayout versions = section(options, "系统版本", R.drawable.ic_ui_home_language, versionCheck);
@@ -464,6 +557,7 @@ public final class SlateActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         ScrollView sc = new ScrollView(this);
+        sc.setId(android.R.id.list); // ScrollView retains position across configuration changes.
         sc.setBackgroundColor(BG);
         sc.setFillViewport(true);
         sc.setOnApplyWindowInsetsListener((v, in) -> {
@@ -550,7 +644,6 @@ public final class SlateActivity extends Activity {
         resumeId++;
         settle(body);
         settle(hardware);
-        settle(displayInfo);
         primary.setPressed(false);
         primary.jumpDrawablesToCurrentState();
         input.stop();
@@ -583,13 +676,14 @@ public final class SlateActivity extends Activity {
     }
 
     private void showSession(String panel) {
-        macRunning = true;
+        runningPanel = panel;
         String pixels = panel.isEmpty() ? "继续当前会话" : "当前桌面  " + panelSize(panel);
         showStatus("macOS 正在运行", pixels, "返回桌面", MINT);
+        updateActiveDisplay();
     }
 
     private void refreshStatus(boolean downloading) {
-        macRunning = false;
+        runningPanel = null;
         if (downloading) {
             showStatus("正在准备环境", trial ? "准备完成后仍无法启动，可在向导中查看进度。"
                     : "在向导中查看下载和安装进度", "查看准备进度", PEACH);
@@ -633,7 +727,6 @@ public final class SlateActivity extends Activity {
                         showStatus("已安装 macOS", "启动前还需完成设置向导", "继续设置", PEACH);
                     } else {
                         showSession(active);
-                        updateDisplayHint(savedWidth());
                     }
                 });
             }, "slate-session").start();
@@ -685,21 +778,28 @@ public final class SlateActivity extends Activity {
             fits?"安装还需 "+SpaceGuard.size(peak)+"，为安卓保留 8 GiB 余量。":"在线安装还差 "+SpaceGuard.size(Math.max(peak+Plan.RESERVE-free,peak+used-limit*Plan.GIB))+"，请检查预算和剩余空间。");
     }
     private void refreshPlan() {
-        int width=widthLimit();
-        int[] dm=Device.macLocalDisplayMetrics(this);
-        int[] geom=MacDesktop.resolveLocalGeometry(width,dm[0],dm[1],dm[2]);
-        controls.setText(resolutionName());
         int selected = savedWidth();
-        boolean native4K = geom[0] == Plan.NATIVE_WIDTH && geom[1] == 2560;
-        String pixels = native4K ? "原生像素" : "桌面像素";
-        profile.setText(pixels+"  "+geom[0]+" × "+geom[1]+" px");
-        updateDisplayHint(selected);
-        updateScaleGuide(selected, native4K);
+        int[] dm = Device.macLocalDisplayMetrics(this);
+        int[] geometry = MacDesktop.resolveLocalGeometry(selected == 0 ? adaptiveWidth() : selected,
+                dm[0], dm[1], dm[2]);
+        profile.setText(pixelSize(geometry));
+        displayHint.setText(selected == 0 ? "自适应 · 随温度和电量调整"
+                : native4K(geometry) ? "原生 4K" : "固定 · " + selected + " px 上限");
+        adaptiveDisplay.setChecked(selected == 0);
+        highResolutionDisplay.setChecked(selected == Plan.NATIVE_WIDTH);
+        updateActiveDisplay();
+        updateScaleGuide(selected, native4K(geometry));
     }
 
-    private void updateDisplayHint(int selected) {
-        displayHint.setText((selected == 0 ? "随温度和电量调整，" : "")
-                + (macRunning ? "更改后重启 macOS 生效。" : "下次启动生效。"));
+    private void updateActiveDisplay() {
+        activeDisplay.setVisibility(runningPanel != null ? View.VISIBLE : View.GONE);
+        if (runningPanel == null) return;
+        String pixels = runningPanel.isEmpty() ? "分辨率未知" : panelSize(runningPanel);
+        activeDisplay.setText("当前桌面 · " + pixels + "\n改动在重启 macOS 后生效。");
+    }
+
+    private boolean macRunning() {
+        return runningPanel != null;
     }
 
     private void checkVersion() {
@@ -804,9 +904,10 @@ public final class SlateActivity extends Activity {
         if (selected) title += "  ·  当前选择";
         String status;
         if (selected && DownloadService.running()) status = "正在准备";
-        else if (selected && macRunning) status = "正在运行";
+        else if (selected && macRunning()) status = "正在运行";
         else if (MacTarget.installed(this, build)) status = "已安装";
         else status = preparationStatus(build, selected);
+        if (!original && !(selected && macRunning())) status = "暂不可启动 · " + status;
         return versionCard(title, MacTarget.version(build), build, status, original ? MINT : PEACH);
     }
 
@@ -841,12 +942,12 @@ public final class SlateActivity extends Activity {
                 + "重新下载无法解决这个问题。", 15, FG, false), 8);
         add(content, label(keepDownloads() + "两个系统各自保存文件和桌面分辨率，共用应用空间预算。",
                 15, MUTED, false), 8);
-        if (DownloadService.running() || macRunning) {
-            add(content, label(macRunning ? "请先保存工作并关闭 macOS，再切换系统。"
+        if (DownloadService.running() || macRunning()) {
+            add(content, label(macRunning() ? "请先保存工作并关闭 macOS，再切换系统。"
                     : "请在向导中暂停下载或等安装完成后再切换。", 15, MUTED, false), 8);
-            add(content, action(macRunning ? "打开控制台" : "查看准备进度", MINT, v -> {
+            add(content, action(macRunning() ? "打开控制台" : "查看准备进度", MINT, v -> {
                 dialog.dismiss();
-                if (macRunning) SlateConsole.show(this);
+                if (macRunning()) SlateConsole.show(this);
                 else openMain(true, false);
             }), 18);
         } else {
@@ -957,7 +1058,7 @@ public final class SlateActivity extends Activity {
         }
         if (Device.current(this)!=Device.MAC) { sheet("设备选择异常","请在设置中选择 Mac 后重试。"); return; }
         if (trial) {
-            if (DownloadService.running() || macRunning) launch(false);
+            if (DownloadService.running() || macRunning()) launch(false);
             else trialOptions();
             return;
         }
@@ -994,16 +1095,28 @@ public final class SlateActivity extends Activity {
                     openMain(setup, automatic);
                     return;
                 }
-                String current = running.isEmpty() ? "分辨率未知" : panelSize(running);
-                new AlertDialog.Builder(this).setTitle("应用新的桌面分辨率")
-                    .setMessage("当前桌面  " + current + "\n新设置  " + panelSize(desired)
-                            + "\n\n立即重启 macOS 使新分辨率生效，未保存的文档可能丢失。"+
-                        "选择「稍后」保留当前画面，新分辨率在下次冷启动时生效。")
-                    .setPositiveButton("立即重启",(d,w)->restartMac(app))
-                    .setNegativeButton("稍后",(d,w)->openMain(false,automatic))
-                    .setNeutralButton("取消",null).show();
+                showResolutionChange(running, desired, automatic, app);
             });
         },"probe-mac-resolution").start();
+    }
+
+    private void showResolutionChange(String running, String desired, boolean automatic, Context app) {
+        LinearLayout content = group(false);
+        Dialog dialog = panel("应用分辨率", panelWidth(552), content);
+        add(content, label("当前桌面", 14, MUTED, true), 0);
+        add(content, label(running.isEmpty() ? "分辨率未知" : panelSize(running), 18, FG, true), 4);
+        add(content, label("下次启动", 14, MUTED, true), 14);
+        add(content, label(panelSize(desired), 18, MINT, true), 4);
+        add(content, label("立即重启前请保存工作。未保存的文档可能丢失。", 15, PEACH, false), 14);
+        add(content, action("返回当前桌面 · 稍后生效", MINT, v -> {
+            dialog.dismiss();
+            openMain(false, automatic);
+        }), 16);
+        add(content, action("立即重启 macOS", PEACH, v -> {
+            dialog.dismiss();
+            restartMac(app);
+        }), 8);
+        dialog.show();
     }
     private void restartMac(Context app) {
         new Thread(()->{
