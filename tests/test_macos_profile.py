@@ -57,9 +57,10 @@ class MacProfileDiagnosticsTest(unittest.TestCase):
             before = (version.read_bytes(), cache.read_bytes())
             checks = self.checks(stage, "26C91")
             self.assertEqual(checks["system version"][0], "PASS")
-            self.assertEqual(checks["runtime identity"][0], "FAIL")
+            self.assertEqual(checks["guest identity file"][0], "FAIL")
             self.assertIn("b24f50e5a1503af684dfd76c8ae3be44", checks["shared cache"][1])
             self.assertEqual(checks["guest entry point"][0], "INCOMPLETE")
+            self.assertEqual(checks["Darwin interfaces"][0], "NOT CHECKED")
             self.assertEqual((version.read_bytes(), cache.read_bytes()), before)
 
     def test_complete_synthetic_26b131_metadata_is_reported_without_claiming_boot(self):
@@ -70,7 +71,7 @@ class MacProfileDiagnosticsTest(unittest.TestCase):
             with redirect_stdout(out):
                 result = macos_profile.print_root_diagnosis(root, "26B131")
             self.assertEqual(result, 0)
-            self.assertIn("does not establish runtime compatibility", out.getvalue())
+            self.assertIn("Darwin interface values and runtime compatibility remain unverified", out.getvalue())
 
     def test_build_mismatch_and_bad_cache_header_are_distinguished(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -82,7 +83,7 @@ class MacProfileDiagnosticsTest(unittest.TestCase):
             checks = self.checks(root, "26B131")
             self.assertEqual(checks["system version"][0], "FAIL")
             self.assertIn("expected 26B131", checks["system version"][1])
-            self.assertEqual(checks["runtime identity"][0], "PASS")
+            self.assertEqual(checks["guest identity file"][0], "PASS")
             self.assertIn("unexpected magic", checks["shared cache"][1])
 
     def test_missing_root_and_malformed_plist_are_safe_failures(self):
@@ -101,7 +102,7 @@ class MacProfileDiagnosticsTest(unittest.TestCase):
             })
             checks = self.checks(root)
             self.assertEqual(checks["system version"][0], "FAIL")
-            self.assertEqual(checks["runtime identity"][0], "FAIL")
+            self.assertEqual(checks["guest identity file"][0], "FAIL")
 
     def test_symlinked_system_tree_is_not_read(self):
         with tempfile.TemporaryDirectory() as temp:

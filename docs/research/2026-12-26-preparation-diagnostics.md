@@ -1,6 +1,8 @@
 # 离线来宾准备诊断
 
-`python -B tools/macos_profile.py diagnose <root-or-root.new> --build <26B131|26C91>` 只读汇总系统版本 plist、`idroid/identity`、共享缓存头标识和 `sbin/launchd` 是否存在。它在缺少身份或启动入口时仍报告其余证据，便于区分未到 registry 阶段的暂存与已完成准备的根目录。缓存 UUID 仅作为来源标识输出，不能证明相应运行库支持该缓存，也不会触发安装、修改或启动。
+`python -B tools/macos_profile.py diagnose <root-or-root.new> --build <26B131|26C91>` 只读汇总三类相互独立的证据：SystemVersion.plist 中的产品版本/构建号、`System/Library/Caches/idroid/identity` 中供应用来宾使用的机型/版本/构建号，以及共享缓存头标识与 `sbin/launchd` 是否存在。它在缺少身份或启动入口时仍报告其余证据，便于区分未到 registry 阶段的暂存与已完成准备的根目录。缓存 UUID 仅作为来源标识输出，不能证明相应运行库支持该缓存。
+
+离线目录检查无法观测正在运行来宾的 `kern.osversion`、`kern.osproductversion` 或 `kern.version`，会明确打印 `NOT CHECKED`。不从产品构建号或应用身份推导 Darwin 接口值。成功结果只表示根目录中的元数据和入口文件存在，不代表已验证启动、登录或运行时兼容。该命令不安装、修改或启动系统。
 
 合成目录回归测试由 `python tools/test.py` 一并运行。样本不含 Apple 系统文件，覆盖完整的 26B131 元数据、26C91 在缓存检查后缺身份的暂存、混合构建、损坏缓存头、缺少目录和非法 plist。
 

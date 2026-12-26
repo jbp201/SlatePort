@@ -151,9 +151,9 @@ def inspect_root(root, expected_build=None):
             raise ValueError("cannot validate identity without a supported SystemVersion.plist")
         version = PROFILES[build][0]
         check("identity", fields, machine=MODEL, os_version=version, os_build=build)
-        record("runtime identity", "PASS", f"{MODEL} {version} ({build})")
+        record("guest identity file", "PASS", f"{MODEL} {version} ({build})")
     except (FileNotFoundError, OSError, UnicodeError, ValueError) as error:
-        record("runtime identity", "FAIL", str(error))
+        record("guest identity file", "FAIL", str(error))
 
     cache_path = (root / "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld"
                   / "dyld_shared_cache_arm64e")
@@ -174,6 +174,8 @@ def inspect_root(root, expected_build=None):
         record("guest entry point", "INCOMPLETE", "sbin/launchd is absent; root is not publishable")
     else:
         record("guest entry point", "PASS", "sbin/launchd is present")
+    record("Darwin interfaces", "NOT CHECKED",
+           "offline root inspection cannot establish kern.osversion, kern.osproductversion, or kern.version")
     return result
 
 
@@ -181,9 +183,10 @@ def print_root_diagnosis(root, expected_build=None):
     checks = inspect_root(root, expected_build)
     for name, state, detail in checks:
         print(f"{name}: {state} | {detail}")
-    ready = bool(checks) and all(state == "PASS" for _, state, _ in checks)
+    ready = bool(checks) and all(state == "PASS" for name, state, _ in checks
+                                 if name != "Darwin interfaces")
     if ready:
-        print("result: metadata and guest entry point are present; this does not establish runtime compatibility")
+        print("result: root metadata and guest entry point are present; Darwin interface values and runtime compatibility remain unverified")
         return 0
     print("result: staged or incomplete root; inspect the listed evidence before another install attempt")
     return 1
